@@ -179,6 +179,12 @@ protected:
   float ViscoBoundFactor;     ///<For boundary interaction use Visco*ViscoBoundFactor.
   JDsViscoInput* ViscoTime;   ///<Provides a viscosity value as a function of simulation time.
 
+  //-Curing viscosity model: nu(age) = min(CuringNu0 + CuringK * age, CuringNuMax)
+  bool  UseCuringVisco;       ///<Enables age-dependent viscosity for curing simulation.
+  float CuringNu0;            ///<Initial kinematic viscosity [m^2/s].
+  float CuringK;              ///<Viscosity growth rate [m^2/s^2].
+  float CuringNuMax;          ///<Maximum kinematic viscosity [m^2/s].
+
   TpBoundary TBoundary;       ///<Boundary condition: DBC, M-DBC.
   TpSlipMode SlipMode;        ///<Slip mode for mDBC 0:None, 1:DBC vel=0, 2:No-slip, 3:Free slip (default=1).
   bool MdbcCorrector;         ///<mDBC correction is also applied in corrector of Symplectic (default=0).

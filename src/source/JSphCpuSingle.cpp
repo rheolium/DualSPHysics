@@ -129,6 +129,7 @@ void JSphCpuSingle::ConfigDomain(){
   Pos_c   ->CopyFrom(PartsLoaded->GetPos(),Np);
   Idp_c   ->CopyFrom(PartsLoaded->GetIdp(),Np);
   Velrho_c->CopyFrom(PartsLoaded->GetVelRho(),Np);
+  if(UseCuringVisco && InjectionTime_c)InjectionTime_c->Memset(0,Np);  //<curing_visco>
   if(UseNormals){
     BoundNor_c->Memset(0,Np);
     if(PartsLoaded->GetBoundNor())BoundNor_c->CopyFrom(PartsLoaded->GetBoundNor(),CaseNbound);
@@ -560,6 +561,9 @@ void JSphCpuSingle::RunCellDivide(bool updateperiodic){
     }
   #endif
 
+  //-Sort injection time for curing viscosity model.
+  if(UseCuringVisco)CellDivSingle->SortArray(InjectionTime_c->ptr());
+
   //-Collect divide data. | Recupera datos del divide.
   Np=CellDivSingle->GetNpFinal();
   Npb=CellDivSingle->GetNpbFinal();
@@ -699,6 +703,8 @@ void JSphCpuSingle::Interaction_Forces(TpInterStep interstep){
     ,AC_PTR(FSType_c),AC_PTR(ShiftVel_c) //<vs_advshift>
     ,AC_CPTR(PsiClean_c),AC_PTR(PsiCleanRhs_c)    //<vs_divclean>
     ,DivCleanKp,DivCleaning                       //<vs_divclean>
+    ,(UseCuringVisco? InjectionTime_c->cptr(): NULL),float(TimeStep)  //<curing_visco>
+    ,CuringNu0,CuringK,CuringNuMax,UseCuringVisco                    //<curing_visco>
   );
   StInterResultc res;
   res.viscdt=0;
@@ -1249,6 +1255,7 @@ void JSphCpuSingle::SaveData(){
   acdouble3 svpos("svpos",Arrays_Cpu,save);
   acfloat3  svvel("svvel",Arrays_Cpu,save);
   acfloat   svrho("svrho",Arrays_Cpu,save);
+  acfloat   svinjtime("svinjtime",Arrays_Cpu,save && UseCuringVisco);  //<curing_visco>
   if(save){
     //-Prepare filter for output particles data. //<vs_outpaarts>
     acbyte filter("filter",Arrays_Cpu,false);
@@ -1267,6 +1274,22 @@ void JSphCpuSingle::SaveData(){
       ,filter.cptr(),npfilterdel);
     if(npsel+npfilterdel!=npnormal)Run_Exceptioon("The number of particles is invalid.");
     npsave=npsel;
+    //-Copy and filter injection time for curing viscosity output.  //<curing_visco>
+    if(UseCuringVisco){
+      const float* injsrc=InjectionTime_c->cptr();
+      float* injdst=svinjtime.ptr();
+      const typecode* codec=Code_c->cptr();
+      const byte* filterp=filter.cptr();
+      const bool onlynormal=(PeriActive!=0);
+      const bool usefilter=(filterp!=NULL);
+      unsigned ndel=0;
+      for(unsigned p=0;p<Np;p++){
+        const bool isnormal=(!onlynormal || CODE_IsNormal(codec[p]));
+        const bool selected=(isnormal && (!usefilter || (filterp[p]&1)));
+        if(selected)injdst[p-ndel]=injsrc[p];
+        else ndel++;
+      }
+    }
   }
   //-Saves main motion reference data from particles (moving and floating bodies).
   if(PartMotionSave){
@@ -1294,6 +1317,7 @@ void JSphCpuSingle::SaveData(){
   //-Stores particle data. | Graba datos de particulas.
   JDataArrays arrays;
   AddBasicArrays(arrays,npsave,svpos.cptr(),svidp.cptr(),svvel.cptr(),svrho.cptr());
+  if(UseCuringVisco)arrays.AddArray("InjectionTime",npsave,svinjtime.cptr());  //<curing_visco>
   JSph::SaveData(npsave,arrays,1,&vdom,infoplus);
   //-Save VTK file with current boundary normals (for debug).
   if(UseNormals && SvNormals)SaveVtkNormals(DirVtkOut+"Normals.vtk",Part

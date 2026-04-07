@@ -32,3 +32,8 @@ src/lib/vs2022/*.pdb
 src/lib/vs2022/LibDSphMoorDynPlus_*.*
 bin/windows/DualSPHysics*.exe
 bin/linux/DualSPHysics*_linux64
+
+## Custom examples and Claude config
+examples/main/02-BatteryPotting/
+examples/main/03-hydraulicStructures/
+.claude/

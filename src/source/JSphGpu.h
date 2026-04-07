@@ -109,8 +109,11 @@ protected:
 
   //-Auxiliary variables for the conversion [CpuParticlesSize].
   acdouble3*  AuxPos_c;
-  acfloat3*   AuxVel_c; 
+  acfloat3*   AuxVel_c;
   acfloat*    AuxRho_c;
+
+  //-Curing viscosity model (CPU side for data transfer).
+  acfloat*    InjectionTime_c; ///<Injection time for each particle.
 
 
   unsigned GpuParticlesSize;  ///<Number of particles for which GPU memory was allocated. | Numero de particulas para las cuales se reservo memoria en gpu.
@@ -183,6 +186,9 @@ protected:
   agfloat*  Delta_g;      ///<Sum of Delta-SPH value when DELTA_DynamicExt (Null).
   agfloat4* ShiftPosfs_g; ///<Particle displacement and free surface detection for Shifting (Null).
   agfloat4* NoPenShift_g; ///<Particle velocity correction to prevent particle penetrating boundary (Null). //<vs_m2dbcNP>
+
+  //-Variables for curing viscosity model.
+  agfloat*  InjectionTime_g; ///<Injection time for each particle (for age-dependent viscosity).
 
   //<vs_advshift_ini>
   //-Variable for advanced shifting formulation.

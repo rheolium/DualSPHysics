@@ -148,6 +148,8 @@ void JSphGpu::InitVars(){
   AuxPos_c=NULL;
   AuxVel_c=NULL;
   AuxRho_c=NULL;
+
+  InjectionTime_c=NULL;  //-Curing viscosity.
   FreeCpuMemoryParticles();
 
   Idp_g=NULL;
@@ -171,11 +173,13 @@ void JSphGpu::InitVars(){
   PoszPre_g=NULL;      //-Symplectic
   VelrhoPre_g=NULL;    //-Symplectic
 
-  ViscDt_g=NULL; 
+  ViscDt_g=NULL;
   Ace_g=NULL;
   Ar_g=NULL;
   Delta_g=NULL;
   NoPenShift_g = NULL; //<vs_m2dbcNP>
+
+  InjectionTime_g=NULL;  //-Curing viscosity.
 
   SpsTauRho2_g=NULL;   //-Laminar+SPS.
   Sps2Strain_g=NULL;   //-Laminar+SPS.
@@ -330,7 +334,9 @@ void JSphGpu::FreeCpuMemoryParticles(){
   delete AuxPos_c;   AuxPos_c=NULL;
   delete AuxVel_c;   AuxVel_c=NULL;
   delete AuxRho_c;   AuxRho_c=NULL;
-  
+
+  delete InjectionTime_c; InjectionTime_c=NULL;  //-Curing viscosity.
+
   //-Free CPU memory for array objects.
   CpuParticlesSize=0;
   if(Arrays_Cpu)Arrays_Cpu->Reset();
@@ -358,6 +364,9 @@ void JSphGpu::AllocCpuMemoryParticles(unsigned np){
   AuxPos_c=new acdouble3 ("AuxPosc",Arrays_Cpu,true);
   AuxVel_c=new acfloat3  ("AuxVelc",Arrays_Cpu,true);
   AuxRho_c=new acfloat   ("AuxRhoc",Arrays_Cpu,true);
+
+  //-Curing viscosity model.
+  InjectionTime_c=new acfloat("InjectionTimec",Arrays_Cpu,true); //-WITH INITIAL MEMORY (initialized to 0).
 }
 
 //==============================================================================
@@ -387,11 +396,13 @@ void JSphGpu::FreeGpuMemoryParticles(){
   delete PoszPre_g;     PoszPre_g=NULL;     //-Symplectic
   delete VelrhoPre_g;   VelrhoPre_g=NULL;   //-Symplectic
 
-  delete ViscDt_g;      ViscDt_g=NULL; 
+  delete ViscDt_g;      ViscDt_g=NULL;
   delete Ace_g;         Ace_g=NULL;
   delete Ar_g;          Ar_g=NULL;
   delete Delta_g;       Delta_g=NULL;
   delete NoPenShift_g;  NoPenShift_g=NULL;  //-NoPenetration //<vs_m2dbcNP>
+
+  delete InjectionTime_g; InjectionTime_g=NULL;  //-Curing viscosity.
 
   delete SpsTauRho2_g;  SpsTauRho2_g=NULL;  //-Laminar+SPS.
   delete Sps2Strain_g;  Sps2Strain_g=NULL;  //-Laminar+SPS.
@@ -459,6 +470,8 @@ void JSphGpu::AllocGpuMemoryParticles(unsigned np){
   Ace_g       =new agfloat3("Aceg"   ,Arrays_Gpu,false); //-NO INITIAL MEMORY.
   Ar_g        =new agfloat ("Arg"    ,Arrays_Gpu,false); //-NO INITIAL MEMORY.
   Delta_g     =new agfloat ("Deltag" ,Arrays_Gpu,false); //-NO INITIAL MEMORY.
+  //-Arrays for curing viscosity model.
+  InjectionTime_g=new agfloat("InjectionTimeg",Arrays_Gpu,true); //-WITH INITIAL MEMORY (initialized to 0).
   //-Arrays for No Pentration.
   if(TMdbc2==MDBC2_NoPen){
     NoPenShift_g = new agfloat4("NoPenShiftg", Arrays_Gpu, false); //-NO INITIAL MEMORY.
@@ -613,6 +626,8 @@ void JSphGpu::ParticlesDataUp(unsigned n,const tfloat3* boundnor){
   if(UseNormals){
     BoundNor_g->CuCopyFromHost2(boundnor,n);
   }
+  //-Copy injection time for curing viscosity model.
+  InjectionTime_g->CuCopyFromHost(InjectionTime_c,n);
   Check_CudaErroor("Failed copying data to GPU.");
 }
 
@@ -731,6 +746,7 @@ void JSphGpu::ConfigBlockSizes(bool usezone,bool useperi){
         ,NULL // SHABA
         ,NULL,NULL     //<vs_advshift>
         ,NULL,NULL,NULL,0,false //<vs_divclean>
+        ,NULL,0,0,0,0,false     //<curing_visco>
         ,NULL,&kerinfo);
       cusph::Interaction_Forces(parms);
       if(UseDEM)cusph::Interaction_ForcesDem(BlockSizes.forcesdem,CaseNfloat,divdatag,NULL,NULL,NULL,NULL,0,NULL,NULL,NULL,NULL,NULL,NULL,&kerinfo);

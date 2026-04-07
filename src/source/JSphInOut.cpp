@@ -1176,7 +1176,8 @@ void JSphInOut::CheckPartsIzone(std::string key,unsigned nstep
 unsigned JSphInOut::ComputeStepCpu(unsigned inoutcount,int* inoutpart
   ,const JSphCpu* sphcpu,unsigned idnext,unsigned sizenp,unsigned np
   ,tdouble3* pos,unsigned* dcell,typecode* code,unsigned* idp,const byte* zsurfok
-  ,tfloat4* velrhop,byte* newizone)
+  ,tfloat4* velrhop,byte* newizone
+  ,float* injectiontime,float timestep)  //<curing_visco>
 {
   //-Updates code according to particle position and define new particles to create.
   const int ncp=int(inoutcount);
@@ -1245,6 +1246,7 @@ if(izone>=ListSize)Run_Exceptioon(fun::PrintStr("%d>> Value izone %d is invalid 
     sphcpu->UpdatePos(rpos,0,0,0,false,p2,pos,dcell,code);
     idp[p2]=idnext+cp;
     velrhop[p2]=TFloat4(0,0,0,1000);
+    if(injectiontime)injectiontime[p2]=timestep;  //<curing_visco>
   }
   //-Returns number of new inlet particles.
   return(unsigned(newnp));
@@ -1253,14 +1255,15 @@ if(izone>=ListSize)Run_Exceptioon(fun::PrintStr("%d>> Value izone %d is invalid 
 #ifdef _WITHGPU
 //==============================================================================
 /// ComputeStep over inlet/outlet particles:
-/// - If particle is moved to fluid zone then it changes to fluid particle and 
+/// - If particle is moved to fluid zone then it changes to fluid particle and
 ///   it creates a new in/out particle.
 /// - If particle is moved out the domain then it changes to ignore particle.
 //==============================================================================
 unsigned JSphInOut::ComputeStepGpu(unsigned inoutcount,int* inoutpartg
   ,unsigned idnext,unsigned sizenp,unsigned np,double2* posxyg,double* poszg
   ,unsigned* dcellg,typecode* codeg,unsigned* idpg,const byte* zsurfok
-  ,float4* velrhopg,byte* newizoneg,const JSphGpuSingle* gp)
+  ,float4* velrhopg,byte* newizoneg,const JSphGpuSingle* gp
+  ,float* injectiontimeg,float timestep)  //<curing_visco>
 {
   //-Checks particle position.
   cusphinout::InOutComputeStep(inoutcount,inoutpartg,Planesg,Widthg,CfgUpdateg,Zsurfg
@@ -1270,7 +1273,8 @@ unsigned JSphInOut::ComputeStepGpu(unsigned inoutcount,int* inoutpartg
   if(inoutcount+newnp>=sizenp)Run_Exceptioon("Allocated memory is not enough for new particles inlet.");
   //-Creates new inlet particles to replace the particles moved to fluid domain.
   cusphinout::InOutCreateNewInlet(PeriActive,newnp,(unsigned*)inoutpartg,inoutcount,newizoneg,np,idnext
-    ,CodeNewPart,DirDatag,Widthg,posxyg,poszg,dcellg,codeg,idpg,velrhopg);
+    ,CodeNewPart,DirDatag,Widthg,posxyg,poszg,dcellg,codeg,idpg,velrhopg
+    ,injectiontimeg,timestep);  //<curing_visco>
   //-Returns number of new inlet particles.
   return(unsigned(newnp));
 }
@@ -1285,7 +1289,8 @@ unsigned JSphInOut::ComputeStepGpu(unsigned inoutcount,int* inoutpartg
 unsigned JSphInOut::ComputeStepFillingCpu(unsigned inoutcount,int* inoutpart
   ,const JSphCpu* sphcpu,unsigned idnext,unsigned sizenp,unsigned np
   ,tdouble3* pos,unsigned* dcell,typecode* code,unsigned* idp,tfloat4* velrhop
-  ,const byte* zsurfok,float* prodist,tdouble3* propos)
+  ,const byte* zsurfok,float* prodist,tdouble3* propos
+  ,float* injectiontime,float timestep)  //<curing_visco>
 {
   //-Updates position of particles and computes projection data to filling mode.
   const int ncp=int(inoutcount);
@@ -1361,6 +1366,7 @@ unsigned JSphInOut::ComputeStepFillingCpu(unsigned inoutcount,int* inoutpart
       sphcpu->UpdatePos(rpos,0,0,0,false,p,pos,dcell,code);
       idp[p]=idnext+newnp;
       velrhop[p]=TFloat4(0,0,0,1000);
+      if(injectiontime)injectiontime[p]=timestep;  //<curing_visco>
     }
     newnp++;
   }
@@ -1382,7 +1388,8 @@ unsigned JSphInOut::ComputeStepFillingGpu(unsigned nstep,double dt
   ,unsigned inoutcount,int* inoutpartg,unsigned idnext,unsigned sizenp
   ,unsigned np,double2* posxyg,double* poszg,unsigned* dcellg,typecode* codeg
   ,unsigned* idpg,float4* velrhopg,const byte* zsurfokg,float* prodistg
-  ,double2* proposxyg,double* proposzg,JDsTimersGpu* timersg)
+  ,double2* proposxyg,double* proposzg,JDsTimersGpu* timersg
+  ,float* injectiontimeg,float timestep)  //<curing_visco>
 {
   //-Computes projection data to filling mode.
   cusphinout::InOutFillProjection(inoutcount,(unsigned*)inoutpartg,CfgUpdateg,Planesg,posxyg,poszg
@@ -1398,7 +1405,8 @@ unsigned JSphInOut::ComputeStepFillingGpu(unsigned nstep,double dt
 
   //-Creates new inlet/outlet particles to fill inlet/outlet domain.
   cusphinout::InOutFillCreate(PeriActive,newnp,(unsigned*)inoutpartg,PtPosxyg,PtPoszg,PtZoneg,PtAuxDistg
-    ,np,idnext,CodeNewPart,DirDatag,posxyg,poszg,dcellg,codeg,idpg,velrhopg);
+    ,np,idnext,CodeNewPart,DirDatag,posxyg,poszg,dcellg,codeg,idpg,velrhopg
+    ,injectiontimeg,timestep);  //<curing_visco>
   return(newnp);
 }
 #endif

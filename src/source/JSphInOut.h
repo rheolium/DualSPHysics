@@ -226,11 +226,13 @@ public:
   unsigned ComputeStepCpu(unsigned inoutcount,int* inoutpart
     ,const JSphCpu* sphcpu,unsigned idnext,unsigned sizenp,unsigned np
     ,tdouble3* pos,unsigned* dcell,typecode* code,unsigned* idp
-    ,const byte* zsurfok,tfloat4* velrhop,byte* newizone);
+    ,const byte* zsurfok,tfloat4* velrhop,byte* newizone
+    ,float* injectiontime,float timestep);  //<curing_visco>
   unsigned ComputeStepFillingCpu(unsigned inoutcount,int* inoutpart
     ,const JSphCpu* sphcpu,unsigned idnext,unsigned sizenp,unsigned np
     ,tdouble3* pos,unsigned* dcell,typecode* code,unsigned* idp
-    ,tfloat4* velrhop,const byte* zsurfok,float* prodist,tdouble3* propos);
+    ,tfloat4* velrhop,const byte* zsurfok,float* prodist,tdouble3* propos
+    ,float* injectiontime,float timestep);  //<curing_visco>
 
   void UpdateVelrhopM1Cpu(unsigned inoutcount,const int* inoutpart
     ,const tfloat4* velrho,tfloat4* velrhom1);
@@ -272,12 +274,14 @@ public:
   unsigned ComputeStepGpu(unsigned inoutcount,int* inoutpartg
     ,unsigned idnext,unsigned sizenp,unsigned np,double2* posxyg,double* poszg
     ,unsigned* dcellg,typecode* codeg,unsigned* idpg,const byte* zsurfok
-    ,float4* velrhopg,byte* newizoneg,const JSphGpuSingle* gp);
+    ,float4* velrhopg,byte* newizoneg,const JSphGpuSingle* gp
+    ,float* injectiontimeg,float timestep);  //<curing_visco>
   unsigned ComputeStepFillingGpu(unsigned nstep,double dt,unsigned inoutcount
     ,int* inoutpartg,unsigned idnext,unsigned sizenp,unsigned np
     ,double2* posxyg,double* poszg,unsigned* dcellg,typecode* codeg
     ,unsigned* idpg,float4* velrhopg,const byte* zsurfokg,float* prodistg
-    ,double2* proposxyg,double* proposzg,JDsTimersGpu* timersg);
+    ,double2* proposxyg,double* proposzg,JDsTimersGpu* timersg
+    ,float* injectiontimeg,float timestep);  //<curing_visco>
 
   void UpdateVelrhopM1Gpu(unsigned inoutcount,const int* inoutpartg
     ,const float4* velrhopg,float4* velrhopm1g);

@@ -188,6 +188,7 @@ void JSph::InitVars(){
   KCubic ={0,0,0,0,0,0,0,0};
   KWend  ={0,0};
   TVisco=VISCO_None;
+  UseCuringVisco=false; CuringNu0=0; CuringK=0; CuringNuMax=0;  //-Curing viscosity.
   TDensity=DDT_None; DDTValue=0; DDTArray=false;
   DDTRamp=TDouble3(0); //<vs_ddramp>
   ShiftingMode=(Shifting? Shifting->GetShiftMode(): SHIFT_None);
@@ -695,6 +696,15 @@ void JSph::LoadConfigParameters(const JXml* cxml){
   if(!filevisco.empty()){
     ViscoTime=new JDsViscoInput();
     ViscoTime->LoadFile(DirCase+filevisco);
+  }
+
+  //-Curing viscosity model configuration.
+  CuringK=eparms.GetValueFloat("CuringK",true,0.f);
+  CuringNuMax=eparms.GetValueFloat("CuringNuMax",true,0.f);
+  UseCuringVisco=(CuringK>0 && CuringNuMax>0);
+  CuringNu0=(UseCuringVisco? Visco: 0.f);  //-Uses Visco as initial curing viscosity.
+  if(UseCuringVisco && TVisco==VISCO_Artificial){
+    Run_Exceptioon("Curing viscosity model requires Laminar or LaminarSPS viscosity treatment.");
   }
 
   //-Boundary configuration.
@@ -1603,6 +1613,12 @@ void JSph::VisuConfig(){
   if(ViscoBoundFactor!=1.f && SlipMode>=SLIP_NoSlip)
     Log->PrintWarning("ViscoBoundFactor should be 1.0 when mDBC no-slip or free slip is used.");
   if(ViscoTime)Log->Print(fun::VarStr("ViscoTime",ViscoTime->GetFile()));
+  if(UseCuringVisco){
+    Log->Print(fun::VarStr("  CuringViscosity","Enabled"));
+    Log->Print(fun::VarStr("    CuringNu0",CuringNu0));
+    Log->Print(fun::VarStr("    CuringK",CuringK));
+    Log->Print(fun::VarStr("    CuringNuMax",CuringNuMax));
+  }
   ConfigInfo=ConfigInfo+sep+"Visco_"+GetViscoName(TVisco)+fun::PrintStr("(%gb%g)",Visco,ViscoBoundFactor);
   //-DensityDiffusion.
   Log->Print(fun::VarStr("DensityDiffusion",GetDDTName(TDensity)));
@@ -1733,6 +1749,7 @@ void JSph::VisuRefs(){
   //-Viscosity:
   if(TVisco==VISCO_Artificial)Log->Print("- Viscosity: Artificial (Monaghan, 1992  https://doi.org/10.1146/annurev.aa.30.090192.002551)");
   if(TVisco==VISCO_Laminar || TVisco==VISCO_LaminarSPS)Log->Print("- Viscosity: Laminar + SPS turbulence model (Dalrymple and Rogers, 2006  https://doi.org/10.1016/j.coastaleng.2005.10.004)");
+  if(UseCuringVisco)Log->Print(fun::PrintStr("- Curing viscosity: nu(age) = min(%.6g + %.6g*age, %.6g) m^2/s",CuringNu0,CuringK,CuringNuMax));
   if(ViscoBoundFactor!=1     )Log->Print("- Viscosity: ViscoBoundFactor coefficient (Barreiro et al., 2014  https://doi.org/10.1371/journal.pone.0111031)");
   //-Kernel functions:
   if(TKernel==KERNEL_Cubic   )Log->Print("- Kernel: Cubic Spline (Monaghan, 1992  https://doi.org/10.1146/annurev.aa.30.090192.002551)");

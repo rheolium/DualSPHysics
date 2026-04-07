@@ -111,6 +111,8 @@ void JSphCpu::InitVars(){
   Delta_c=NULL;
   NoPenShift_c=NULL;  //<vs_m2dbc>
 
+  InjectionTime_c=NULL;  //-Curing viscosity.
+
   SpsTauRho2_c=NULL;  //-Laminar+SPS.
   Sps2Strain_c=NULL;  //-Laminar+SPS.
 
@@ -214,6 +216,8 @@ void JSphCpu::FreeCpuMemoryParticles(){
   delete Delta_c;       Delta_c=NULL;
   delete NoPenShift_c;  NoPenShift_c=NULL;  //<vs_m2dbcNP>
 
+  delete InjectionTime_c; InjectionTime_c=NULL;  //-Curing viscosity.
+
   delete SpsTauRho2_c;  SpsTauRho2_c=NULL;  //-Laminar+SPS.
   delete Sps2Strain_c;  Sps2Strain_c=NULL;  //-Laminar+SPS.
 
@@ -274,6 +278,8 @@ void JSphCpu::AllocCpuMemoryParticles(unsigned np){
   Ar_c   =new acfloat ("Arc"   ,Arrays_Cpu,false); //-NO INITIAL MEMORY.
   Press_c=new acfloat ("Pressc",Arrays_Cpu,false); //-NO INITIAL MEMORY.
   Delta_c=new acfloat ("Deltac",Arrays_Cpu,false); //-NO INITIAL MEMORY.
+  //-Arrays for curing viscosity model.
+  InjectionTime_c=new acfloat("InjectionTimec",Arrays_Cpu,true); //-WITH INITIAL MEMORY (initialized to 0).
   //-Arrays for No Penetration.
   if(TMdbc2==MDBC2_NoPen){
     NoPenShift_c=new acfloat4("NoPenShiftc",Arrays_Cpu,false); //-NO INITIAL MEMORY.  //<vs_m2dbcNP>
@@ -745,7 +751,8 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
   ,tfloat4* nopenshift
   ,unsigned* fstype,tfloat4* shiftvel,tmatrix3d* lcorr                      //<vs_advshift>
   ,float* fstresh,tfloat3* presssym,tfloat3* pressasym,float* pou           //<vs_advshift>
-  ,const float* psiclean,float* psicleanrhs,float& cspsiclean)const  //<vs_divclean>
+  ,const float* psiclean,float* psicleanrhs,float& cspsiclean               //<vs_divclean>
+  ,const float* injectiontime)const                                         //<curing_visco>
 {
   //-Initialize viscth to calculate viscdt maximo con OpenMP. | Inicializa viscth para calcular visdt maximo con OpenMP.
   float viscth[OMP_MAXTHREADS*OMP_STRIDE];
@@ -1005,9 +1012,26 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
               }
             }
             if(tvisco==VISCO_Laminar || tvisco==VISCO_LaminarSPS){//-Laminar and Laminar+SPS viscosity.
+              //-Compute effective viscosity (curing model or constant).
+              float visco_eff=visco;
+              if(UseCuringVisco && injectiontime){
+                //-Compute particle ages and per-particle viscosity.
+                const float age1=float(TimeStep)-injectiontime[p1];
+                const float visco1=min(CuringNu0+CuringK*age1,CuringNuMax);
+                if(!boundp2){
+                  //-Fluid-Fluid: use harmonic mean.
+                  const float age2=float(TimeStep)-injectiontime[p2];
+                  const float visco2=min(CuringNu0+CuringK*age2,CuringNuMax);
+                  visco_eff=2.f*visco1*visco2/(visco1+visco2);
+                }
+                else{
+                  //-Fluid-Boundary: use fluid particle's viscosity.
+                  visco_eff=visco1;
+                }
+              }
               const float robar2=(rhop1+velrhop2.w);
-              const float temp=4.f*visco/((rr2+Eta2)*robar2);  //-Simplification of: temp=2.0f*visco/((rr2+CTE.eta2)*robar); robar=(rhop1+velrhop2.w)*0.5f;
-              const float vtemp=massp2*temp*(drx*frx+dry*fry+drz*frz);  
+              const float temp=4.f*visco_eff/((rr2+Eta2)*robar2);  //-Simplification of: temp=2.0f*visco/((rr2+CTE.eta2)*robar); robar=(rhop1+velrhop2.w)*0.5f;
+              const float vtemp=massp2*temp*(drx*frx+dry*fry+drz*frz);
               acep1.x+=vtemp*dvx; acep1.y+=vtemp*dvy; acep1.z+=vtemp*dvz;
             }
             if(tvisco==VISCO_LaminarSPS){//-SPS contribution for Laminar viscosity. 
@@ -1329,14 +1353,15 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
     acfloat3    pressasym ("-",Arrays_Cpu,  ncpress);
     acfloat     pou       ("-",Arrays_Cpu,  ncpress);
     //-Interaction Fluid-Fluid.
-    InteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean> 
+    InteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean>
       (t.npf,t.npb,false,Visco,t.divdata,t.dcell,t.spstaurho2,t.sps2strain
       ,t.pos,t.velrho,t.code,t.idp,t.press,t.dengradcorr
       ,t.boundmode,t.tangenvel,t.motionvel,t.boundnormal //<vs_m2dbc>
       ,viscdt,t.ar,t.ace,t.delta,t.shiftmode,t.shiftposfs,t.nopenshift
       ,t.fstype,t.shiftvel,lcorr.ptr(),fstresh.ptr()  //<vs_advshift>
       ,presssym.ptr(),pressasym.ptr(),pou.ptr()       //<vs_advshift>
-      ,t.psiclean,t.psicleanrhs,cspsiclean);     //<vs_diclean>
+      ,t.psiclean,t.psicleanrhs,cspsiclean            //<vs_divclean>
+      ,t.injectiontime);                              //<curing_visco>
     //-Interaction Fluid-Bound.
     const float viscb=Visco*ViscoBoundFactor;
     InteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean>
@@ -1346,7 +1371,8 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
       ,viscdt,t.ar,t.ace,t.delta,t.shiftmode,t.shiftposfs,t.nopenshift
       ,t.fstype,t.shiftvel,lcorr.ptr(),fstresh.ptr()  //<vs_advshift>
       ,presssym.ptr(),pressasym.ptr(),pou.ptr()       //<vs_advshift>
-      ,t.psiclean,t.psicleanrhs,cspsiclean);     //<vs_diclean>
+      ,t.psiclean,t.psicleanrhs,cspsiclean            //<vs_divclean>
+      ,t.injectiontime);                              //<curing_visco>
 
     //-Interaction of DEM Floating-Bound & Floating-Floating. //(DEM)
     if(UseDEM)InteractionForcesDEM(CaseNfloat,t.divdata,t.dcell

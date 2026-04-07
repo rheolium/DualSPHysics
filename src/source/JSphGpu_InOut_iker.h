@@ -85,7 +85,8 @@ void InOutCreateNewInlet(byte periactive,unsigned newn
   ,const unsigned* inoutpart,unsigned inoutcount,const byte* newizone
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
-  ,unsigned* idp,float4* velrhop);
+  ,unsigned* idp,float4* velrhop
+  ,float* injectiontime,float timestep);  //<curing_visco>
 
 //-Kernels for inlet/outlet filling (JSphInOut).
 void InOutFillMove(byte periactive,unsigned n,const unsigned* inoutpart
@@ -102,7 +103,8 @@ unsigned InOutFillListCreate(bool stable,unsigned npt
 void InOutFillCreate(byte periactive,unsigned newn,const unsigned* newinoutpart
   ,const double2* ptposxy,const double* ptposz,const byte* ptzone,const float* ptauxdist
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
-  ,double2* posxy,double* posz,unsigned* dcell,typecode* code,unsigned* idp,float4* velrhop);
+  ,double2* posxy,double* posz,unsigned* dcell,typecode* code,unsigned* idp,float4* velrhop
+  ,float* injectiontime,float timestep);  //<curing_visco>
 
 //-Kernels to extrapolate rhop and velocity (JSphInOut).
 void Interaction_InOutExtrap(byte doublemode,bool simulate2d,TpKernel tkernel

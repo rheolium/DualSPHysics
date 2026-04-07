@@ -552,7 +552,9 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
   ,TpShifting shiftmode,float4& shiftposfsp1,float3& nopenshift, float3& nopencount
   ,float& fs_treshold,unsigned& neigh,float& pou //<vs_advshift>
   ,const float4* shiftvel,float3& presssym,float3& pressasym,tmatrix3f& lcorr,const float3 shiftp1 //<vs_advshift>
-  ,const float* psiclean,float& psicleanr,const float psicleanp1)     //<vs_divclean>
+  ,const float* psiclean,float& psicleanr,const float psicleanp1     //<vs_divclean>
+  ,const float* injectiontime,float timestep                         //<curing_visco>
+  ,float curingnu0,float curingk,float curingnumax,bool usecuringvisco) //<curing_visco>
 {
   for(int p2=pini;p2<pfin;p2++){
     const float4 pscellp2=poscell[p2];
@@ -740,9 +742,26 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
           }
         }
         if(tvisco==VISCO_Laminar || tvisco==VISCO_LaminarSPS){//-Laminar and Laminar+SPS viscosity.
+          //-Compute effective viscosity (curing model or constant).
+          float visco_eff=visco;
+          if(usecuringvisco && injectiontime){
+            //-Compute particle ages and per-particle viscosity.
+            const float age1=timestep-injectiontime[p1];
+            const float visco1=min(curingnu0+curingk*age1,curingnumax);
+            if(!boundp2){
+              //-Fluid-Fluid: use harmonic mean.
+              const float age2=timestep-injectiontime[p2];
+              const float visco2=min(curingnu0+curingk*age2,curingnumax);
+              visco_eff=2.f*visco1*visco2/(visco1+visco2);
+            }
+            else{
+              //-Fluid-Boundary: use fluid particle's viscosity.
+              visco_eff=visco1;
+            }
+          }
           const float robar2=(velrhop1.w+velrhop2.w);
-          const float temp=4.f*visco/((rr2+CTE.eta2)*robar2);  //-Simplication of temp=2.0f*visco/((rr2+CTE.eta2)*robar); robar=(rhopp1+velrhop2.w)*0.5f;
-          const float vtemp=(USE_FLOATING? ftmassp2: massp2)*temp*(drx*frx+dry*fry+drz*frz);  
+          const float temp=4.f*visco_eff/((rr2+CTE.eta2)*robar2);  //-Simplication of temp=2.0f*visco/((rr2+CTE.eta2)*robar); robar=(rhopp1+velrhop2.w)*0.5f;
+          const float vtemp=(USE_FLOATING? ftmassp2: massp2)*temp*(drx*frx+dry*fry+drz*frz);
           acep1.x+=vtemp*dvx; acep1.y+=vtemp*dvy; acep1.z+=vtemp*dvz;
         }
         if(tvisco==VISCO_LaminarSPS){//-SPS contribution for Laminar viscosity. 
@@ -796,7 +815,9 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
   ,float* viscdt,float* ar,float3* ace,float* delta
   ,TpShifting shiftmode,float4* shiftposfs, float4* nopenshift                                 //<vs_advshift>
   ,unsigned* fstype,const float4* shiftvel,bool corrector,bool simulate2d //<vs_advshift>
-  ,const float* psiclean,float* psicleanrhs,float* cspsiclean,float divcleankp)  //<vs_divclean>
+  ,const float* psiclean,float* psicleanrhs,float* cspsiclean,float divcleankp  //<vs_divclean>
+  ,const float* injectiontime,float timestep                                    //<curing_visco>
+  ,float curingnu0,float curingk,float curingnumax,bool usecuringvisco)         //<curing_visco>
 {
   const unsigned p=blockIdx.x*blockDim.x + threadIdx.x; //-Number of particle.
   if(p<n){
@@ -876,7 +897,8 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
           ,two_strainp1_xx_xy,two_strainp1_xz_yy,two_strainp1_yz_zz,acep1,arp1,visc
           ,deltap1,shiftmode,shiftposfsp1,nopenshiftp1,nopencountp1
           ,fs_treshold,neigh,pou,shiftvel,presssym,pressasym,LCorr,shiftp1 //<vs_advshift>
-          ,psiclean,psicleanr,psicleanp1); //<vs_divclean>
+          ,psiclean,psicleanr,psicleanp1                                  //<vs_divclean>
+          ,injectiontime,timestep,curingnu0,curingk,curingnumax,usecuringvisco); //<curing_visco>
       }
     }
     //-Interaction with boundaries.
@@ -891,7 +913,8 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
           ,two_strainp1_xx_xy,two_strainp1_xz_yy,two_strainp1_yz_zz,acep1,arp1,visc
           ,deltap1,shiftmode,shiftposfsp1,nopenshiftp1,nopencountp1
           ,fs_treshold,neigh,pou,shiftvel,presssym,pressasym,LCorr,shiftp1 //<vs_advshift>
-          ,psiclean,psicleanr,psicleanp1);   //<vs_divclean>
+          ,psiclean,psicleanr,psicleanp1                                  //<vs_divclean>
+          ,injectiontime,timestep,curingnu0,curingk,curingnumax,usecuringvisco); //<curing_visco>
       }
     }
 
@@ -1006,7 +1029,8 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
       ,const byte*,const float3*,const float3*,const float3* //<vs_m2dbc>
       ,float*,float*,float3*,float*,TpShifting,float4*,float4*
       ,unsigned*,const float4*,bool,bool    //<vs_advshift>
-      ,const float*,float*,float*,float); //<vs_divclean>
+      ,const float*,float*,float*,float     //<vs_divclean>
+      ,const float*,float,float,float,float,bool); //<curing_visco>
     fun_ptr ptr=&KerInteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean>;
     int qblocksize=0,mingridsize=0;
     cudaOccupancyMaxPotentialBlockSize(&mingridsize,&qblocksize,(void*)ptr,0,0);
@@ -1056,13 +1080,14 @@ template<TpKernel tker,TpFtMode ftmode,TpVisco tvisco,TpDensity tdensity
   if(t.fluidnum){
     //printf("[ns:%u  id:%d] halo:%d fini:%d(%d) bini:%d(%d)\n",t.nstep,t.id,t.halo,t.fluidini,t.fluidnum,t.boundini,t.boundnum);
     dim3 sgridf=GetSimpleGridSize(t.fluidnum,t.bsfluid);
-    KerInteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean> <<<sgridf,t.bsfluid,0,t.stm>>> 
+    KerInteractionForcesFluid<tker,ftmode,tvisco,tdensity,shift,mdbc2,shiftadv,aleform,ncpress,divclean> <<<sgridf,t.bsfluid,0,t.stm>>>
       (t.fluidnum,t.fluidini,t.viscob,t.viscof,dvd.scelldiv,dvd.nc,dvd.cellzero,dvd.beginendcell,dvd.cellfluid,t.dcell
       ,t.ftomassp,(const float2*)t.spstaurho2,(float2*)t.sps2strain,t.dengradcorr,t.poscell,t.velrho,t.code,t.idp
       ,t.boundmode,t.tangenvel,t.motionvel,t.boundnormal //<vs_m2dbc>
       ,t.viscdt,t.ar,t.ace,t.delta,t.shiftmode,t.shiftposfs,t.nopenshift
       ,t.fstype,t.shiftvel,t.corrector,t.simulate2d  //<vs_advshift>
-      ,t.psiclean,t.psicleanrhs,t.cspsiclean,t.divcleankp);        //<vs_divclean>
+      ,t.psiclean,t.psicleanrhs,t.cspsiclean,t.divcleankp                      //<vs_divclean>
+      ,t.injectiontime,t.timestep,t.curingnu0,t.curingk,t.curingnumax,t.usecuringvisco); //<curing_visco>
   }
   //-Interaction Boundary-Fluid.
   if(t.boundnum){

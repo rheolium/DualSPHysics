@@ -42,8 +42,8 @@ typedef struct{
   const byte*     boundmode;    //<vs_m2dbc>
   const tfloat3*  tangenvel;    //<vs_m2dbc>
   const tfloat3*  motionvel;    //<vs_m2dbc>
-  const tfloat3*  boundnormal;  //<vs_m2dbcNP> 
-  tfloat4*   nopenshift;        //<vs_m2dbcNP> 
+  const tfloat3*  boundnormal;  //<vs_m2dbcNP>
+  tfloat4*   nopenshift;        //<vs_m2dbcNP>
   const tfloat3*  dengradcorr;
   float*        ar;
   tfloat3*      ace;
@@ -54,10 +54,17 @@ typedef struct{
   tsymatrix3f*  sps2strain;
   unsigned*     fstype;        //<vs_advshift>
   tfloat4*      shiftvel;      //<vs_advshift>
-  const float*  psiclean;        //<vs_divclean> 
+  const float*  psiclean;        //<vs_divclean>
   float*        psicleanrhs;     //<vs_divclean>
   float         divcleankp;      //<vs_divclean>
-  bool          divclean;        //<vs_divclean> 
+  bool          divclean;        //<vs_divclean>
+  //-Curing viscosity model.
+  const float*  injectiontime;   ///<Injection time for each particle.
+  float         timestep;        ///<Current simulation time.
+  float         curingnu0;       ///<Initial viscosity for curing model.
+  float         curingk;         ///<Viscosity growth rate for curing model.
+  float         curingnumax;     ///<Maximum viscosity for curing model.
+  bool          usecuringvisco;  ///<Flag to enable curing viscosity.
 }stinterparmsc;
 
 ///Collects parameters for particle interaction on CPU.
@@ -68,8 +75,8 @@ inline stinterparmsc StInterparmsc(unsigned np,unsigned npb,unsigned npbok
   ,const byte*    boundmode    //<vs_m2dbc>
   ,const tfloat3* tangenvel    //<vs_m2dbc>
   ,const tfloat3* motionvel    //<vs_m2dbc>
-  ,const tfloat3* boundnormal  //<vs_m2dbcNP> 
-  ,tfloat4* nopenshift         //<vs_m2dbcNP> 
+  ,const tfloat3* boundnormal  //<vs_m2dbcNP>
+  ,tfloat4* nopenshift         //<vs_m2dbcNP>
   ,const tfloat3* dengradcorr
   ,float* ar,tfloat3* ace,float* delta
   ,TpShifting shiftmode,tfloat4* shiftposfs
@@ -77,6 +84,8 @@ inline stinterparmsc StInterparmsc(unsigned np,unsigned npb,unsigned npbok
   ,unsigned* fstype,tfloat4* shiftvel  //<vs_advshift>
   ,const float* psiclean,float* psicleanrhs   //<vs_divclean>
   ,float divcleankp,bool divclean             //<vs_divclean>
+  ,const float* injectiontime,float timestep  //<curing_visco>
+  ,float curingnu0,float curingk,float curingnumax,bool usecuringvisco //<curing_visco>
 )
 {
   stinterparmsc d={np,npb,npbok,(np-npb)
@@ -84,7 +93,7 @@ inline stinterparmsc StInterparmsc(unsigned np,unsigned npb,unsigned npbok
     ,pos,velrho,idp
     ,code,press
     ,boundmode,tangenvel,motionvel //<vs_m2dbc>
-    ,boundnormal,nopenshift       //<vs_m2dbcNP> 
+    ,boundnormal,nopenshift       //<vs_m2dbcNP>
     ,dengradcorr
     ,ar,ace,delta
     ,shiftmode,shiftposfs
@@ -92,6 +101,8 @@ inline stinterparmsc StInterparmsc(unsigned np,unsigned npb,unsigned npbok
     ,fstype,shiftvel    //<vs_advshift>
     ,psiclean,psicleanrhs   //<vs_divclean>
     ,divcleankp,divclean    //<vs_divclean>
+    ,injectiontime,timestep //<curing_visco>
+    ,curingnu0,curingk,curingnumax,usecuringvisco //<curing_visco>
   };
   return(d);
 }
@@ -175,6 +186,9 @@ protected:
   acfloat*    Delta_c;      ///<Sum of Delta-SPH value when DELTA_DynamicExt (Null).
   acfloat4*   ShiftPosfs_c; ///<Particle displacement and free surface detection for Shifting (Null).
   acfloat4*   NoPenShift_c; ///<Particle Velocity correction to prevent particle penetrating boundary (Null). // SHABA
+
+  //-Variables for curing viscosity model.
+  acfloat*    InjectionTime_c; ///<Injection time for each particle (for age-dependent viscosity).
 
 
   //<vs_advshift_ini>
@@ -269,7 +283,8 @@ protected:
     ,tfloat4* nopenshift
     ,unsigned* fstype,tfloat4* shiftvel,tmatrix3d* lcorr                      //<vs_advshift>
     ,float* fstresh,tfloat3* presssym,tfloat3* pressasym,float* pou           //<vs_advshift>
-    ,const float* psiclean,float* psicleanrhs,float& cspsiclean)const; //<vs_divclean>
+    ,const float* psiclean,float* psicleanrhs,float& cspsiclean               //<vs_divclean>
+    ,const float* injectiontime)const;                                        //<curing_visco>
 
   void InteractionForcesDEM(unsigned nfloat,StDivDataCpu divdata,const unsigned* dcell
     ,const unsigned* ftridp,const StDemData* demobjs

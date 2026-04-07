@@ -226,7 +226,8 @@ void JSphGpuSingle::InOutComputeStep(double stepdt){
     newnp=InOut->ComputeStepGpu(inoutcountpre,inoutpartg.ptr(),IdMax+1
       ,GpuParticlesSize,Np,Posxy_g->ptr(),Posz_g->ptr(),Dcell_g->ptr()
       ,Code_g->ptr(),Idp_g->ptr(),zsurfokg.cptr(),Velrho_g->ptr()
-      ,newizoneg.ptr(),this);
+      ,newizoneg.ptr(),this
+      ,(UseCuringVisco? InjectionTime_g->ptr(): NULL),float(TimeStep+stepdt));  //<curing_visco>
 
     //-Creates new inlet particles using advanced refilling mode.
     if(InOut->Use_RefillAdvanced()){
@@ -241,7 +242,8 @@ void JSphGpuSingle::InOutComputeStep(double stepdt){
           ,IdMax+1+newnp,GpuParticlesSize,Np+newnp,Posxy_g->ptr()
           ,Posz_g->ptr(),Dcell_g->ptr(),Code_g->ptr(),Idp_g->ptr()
           ,Velrho_g->ptr()
-          ,zsurfokg.cptr(),prodistg.ptr(),proposxyg.ptr(),proposzg.ptr(),Timersg);
+          ,zsurfokg.cptr(),prodistg.ptr(),proposxyg.ptr(),proposzg.ptr(),Timersg
+          ,(UseCuringVisco? InjectionTime_g->ptr(): NULL),float(TimeStep+stepdt));  //<curing_visco>
       }
     }
   }

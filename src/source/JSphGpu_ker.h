@@ -101,11 +101,18 @@ typedef struct StrInterParmsg{
   float4*       shiftposfs;
   unsigned*     fstype;          //<vs_advshift>
   const float4* shiftvel;        //<vs_advshift>
-  const float*  psiclean;        //<vs_divclean> 
+  const float*  psiclean;        //<vs_divclean>
   float*        psicleanrhs;     //<vs_divclean>
   float*        cspsiclean;      //<vs_divclean>
   float         divcleankp;      //<vs_divclean>
-  bool          divclean;        //<vs_divclean> 
+  bool          divclean;        //<vs_divclean>
+  //-Curing viscosity model.
+  const float*  injectiontime;   ///<Injection time for each particle.
+  float         timestep;        ///<Current simulation time.
+  float         curingnu0;       ///<Initial viscosity for curing model.
+  float         curingk;         ///<Viscosity growth rate for curing model.
+  float         curingnumax;     ///<Maximum viscosity for curing model.
+  bool          usecuringvisco;  ///<Flag to enable curing viscosity.
   //-Other values and objects.
   cudaStream_t stm;
   StKerInfo* kerinfo;
@@ -149,6 +156,8 @@ typedef struct StrInterParmsg{
     ,const float4* shiftvel     //<vs_advshift>
     ,const float* psiclean,float* psicleanrhs,float* cspsiclean   //<vs_divclean>
     ,float divcleankp,bool divclean                               //<vs_divclean>
+    ,const float* injectiontime,float timestep                    //<curing_visco>
+    ,float curingnu0,float curingk,float curingnumax,bool usecuringvisco //<curing_visco>
     ,cudaStream_t stm
     ,StKerInfo* kerinfo)
   {
@@ -195,6 +204,10 @@ typedef struct StrInterParmsg{
     this->shiftvel=shiftvel;  //<vs_advshift>
     this->psiclean=psiclean;  this->psicleanrhs=psicleanrhs; this->cspsiclean=cspsiclean; //<vs_divclean>
     this->divcleankp=divcleankp; this->divclean=divclean;     //<vs_divclean>
+    //-Curing viscosity model.
+    this->injectiontime=injectiontime; this->timestep=timestep;       //<curing_visco>
+    this->curingnu0=curingnu0; this->curingk=curingk;                 //<curing_visco>
+    this->curingnumax=curingnumax; this->usecuringvisco=usecuringvisco; //<curing_visco>
     //-Other values and objects.
     this->stm=stm;
     this->kerinfo=kerinfo;

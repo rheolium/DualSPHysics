@@ -673,7 +673,7 @@ template<bool periactive> __global__ void KerInOutCreateNewInlet(unsigned newn
   ,const unsigned* inoutpart,unsigned inoutcount,const byte* newizone
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
-  ,unsigned* idp,float4* velrhop)
+  ,unsigned* idp,float4* velrhop,float* injectiontime,float timestep)  //<curing_visco>
 {
   const unsigned cp=blockIdx.x*blockDim.x + threadIdx.x; //-Number of particle.
   if(cp<newn){
@@ -692,6 +692,7 @@ template<bool periactive> __global__ void KerInOutCreateNewInlet(unsigned newn
     cusph::KerUpdatePos<periactive>(rposxy,rposz,0,0,0,false,p2,posxy,posz,dcell,code);
     idp[p2]=idnext+cp;
     velrhop[p2]=make_float4(0,0,0,1000);
+    if(injectiontime)injectiontime[p2]=timestep;  //<curing_visco>
   }
 }
 
@@ -702,12 +703,13 @@ void InOutCreateNewInlet(byte periactive,unsigned newn
   ,const unsigned* inoutpart,unsigned inoutcount,const byte* newizone
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
-  ,unsigned* idp,float4* velrhop)
+  ,unsigned* idp,float4* velrhop
+  ,float* injectiontime,float timestep)  //<curing_visco>
 {
   if(newn){
     dim3 sgrid=GetSimpleGridSize(newn,SPHBSIZE);
-    if(periactive)KerInOutCreateNewInlet<true>  <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop);
-    else          KerInOutCreateNewInlet<false> <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop);
+    if(periactive)KerInOutCreateNewInlet<true>  <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
+    else          KerInOutCreateNewInlet<false> <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
   }
 }
 
@@ -899,7 +901,7 @@ template<bool periactive> __global__ void KerInOutFillCreate(unsigned newn
   ,const byte* ptzone,const float* ptauxdist
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,double2* posxy,double* posz,unsigned* dcell,typecode* code,unsigned* idp
-  ,float4* velrhop)
+  ,float4* velrhop,float* injectiontime,float timestep)  //<curing_visco>
 {
   const unsigned cp=blockIdx.x*blockDim.x + threadIdx.x; //-Number of particle.
   if(cp<newn){
@@ -917,6 +919,7 @@ template<bool periactive> __global__ void KerInOutFillCreate(unsigned newn
     cusph::KerUpdatePos<periactive>(rposxy,rposz,0,0,0,false,p,posxy,posz,dcell,code);
     idp[p]=idnext+cp;
     velrhop[p]=make_float4(0,0,0,1000);
+    if(injectiontime)injectiontime[p]=timestep;  //<curing_visco>
   }
 }
 
@@ -927,12 +930,13 @@ void InOutFillCreate(byte periactive,unsigned newn,const unsigned* newinoutpart
   ,const double2* ptposxy,const double* ptposz,const byte* ptzone
   ,const float* ptauxdist,unsigned np,unsigned idnext,typecode codenewpart
   ,const float3* dirdata,double2* posxy,double* posz,unsigned* dcell
-  ,typecode* code,unsigned* idp,float4* velrhop)
+  ,typecode* code,unsigned* idp,float4* velrhop
+  ,float* injectiontime,float timestep)  //<curing_visco>
 {
   if(newn){
     dim3 sgrid=GetSimpleGridSize(newn,SPHBSIZE);
-    if(periactive)KerInOutFillCreate<true>  <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop);
-    else          KerInOutFillCreate<false> <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop);
+    if(periactive)KerInOutFillCreate<true>  <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
+    else          KerInOutFillCreate<false> <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
   }
 }
 

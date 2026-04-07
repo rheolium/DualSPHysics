@@ -204,7 +204,8 @@ void JSphCpuSingle::InOutComputeStep(double stepdt){
     //-Updates code of inout particles according its position and create new inlet particles when refilling=false.
     newnp=InOut->ComputeStepCpu(inoutcountpre,inoutpart.ptr(),this,IdMax+1
       ,CpuParticlesSize,Np,Pos_c->ptr(),Dcell_c->ptr(),Code_c->ptr(),Idp_c->ptr()
-      ,zsurfok.cptr(),Velrho_c->ptr(),newizone.ptr());
+      ,zsurfok.cptr(),Velrho_c->ptr(),newizone.ptr()
+      ,(UseCuringVisco? InjectionTime_c->ptr(): NULL),float(TimeStep+stepdt));  //<curing_visco>
 
     //-Creates new inlet particles using advanced refilling mode.
     if(InOut->Use_RefillAdvanced()){
@@ -217,7 +218,8 @@ void JSphCpuSingle::InOutComputeStep(double stepdt){
         newnp+=InOut->ComputeStepFillingCpu(inoutcountpre,inoutpart.ptr()
           ,this,IdMax+1+newnp,CpuParticlesSize,Np+newnp
           ,Pos_c->ptr(),Dcell_c->ptr(),Code_c->ptr(),Idp_c->ptr(),Velrho_c->ptr()
-          ,zsurfok.cptr(),prodist.ptr(),propos.ptr());
+          ,zsurfok.cptr(),prodist.ptr(),propos.ptr()
+          ,(UseCuringVisco? InjectionTime_c->ptr(): NULL),float(TimeStep+stepdt));  //<curing_visco>
       }
     }
   }

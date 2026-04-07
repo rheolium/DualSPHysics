@@ -165,6 +165,7 @@ void JSphGpuSingle::ConfigDomain(){
   AuxPos_c->CopyFrom(PartsLoaded->GetPos(),Np);
   Idp_c   ->CopyFrom(PartsLoaded->GetIdp(),Np);
   Velrho_c->CopyFrom(PartsLoaded->GetVelRho(),Np);
+  if(UseCuringVisco && InjectionTime_c)InjectionTime_c->Memset(0,Np);  //<curing_visco>
   acfloat3 boundnorc("boundnor",Arrays_Cpu,UseNormals);
   if(UseNormals){
     boundnorc.Memset(0,Np);
@@ -467,6 +468,13 @@ void JSphGpuSingle::RunCellDivide(bool updateperiodic){
   }
   #endif
 
+  //-Sort injection time for curing viscosity model.
+  if(UseCuringVisco){
+    agfloat injectiontimeg("-",Arrays_Gpu,true);
+    CellDivSingle->SortDataArrays(InjectionTime_g->cptr(),injectiontimeg.ptr());
+    InjectionTime_g->SwapPtr(&injectiontimeg);
+  }
+
   //-Collect divide data. | Recupera datos del divide.
   Np=CellDivSingle->GetNpFinal();
   Npb=CellDivSingle->GetNpbFinal();
@@ -619,6 +627,8 @@ void JSphGpuSingle::Interaction_Forces(TpInterStep interstep){
     ,AG_PTR(ShiftPosfs_g)
     ,AG_PTR(FSType_g),AG_CPTR(ShiftVel_g) //<vs_advshift>
     ,AG_CPTR(PsiClean_g),AG_PTR(PsiCleanRhs_g),AG_PTR(CsPsiClean_g),DivCleanKp,DivCleaning
+    ,(UseCuringVisco? InjectionTime_g->cptr(): NULL),float(TimeStep)  //<curing_visco>
+    ,CuringNu0,CuringK,CuringNuMax,UseCuringVisco                    //<curing_visco>
     ,NULL,NULL);
   cusph::Interaction_Forces(parms);
 
@@ -1054,6 +1064,7 @@ void JSphGpuSingle::SaveData(){
   const bool save=(SvData!=SDAT_None && SvData!=SDAT_Info);
   const unsigned npnormal=Np-NpbPer-NpfPer; //-Subtracts the periodic particles if they exist. | Resta las periodicas si las hubiera.
   unsigned npsave=npnormal;
+  acfloat svinjtime("svinjtime",Arrays_Cpu,save && UseCuringVisco);  //<curing_visco>
   //-Retrieves particle data from the GPU. | Recupera datos de particulas en GPU.
   if(save){
     Timersg->TmStart(TMG_SuDownData,false);
@@ -1073,6 +1084,27 @@ void JSphGpuSingle::SaveData(){
       ,filterg.ptr(),npfilterdel);
     if(npsel+npfilterdel!=npnormal)Run_Exceptioon("The number of particles is invalid.");
     npsave=npsel;
+    //-Download and filter injection time for curing viscosity output.  //<curing_visco>
+    if(UseCuringVisco){
+      InjectionTime_g->CuCopyToHost(InjectionTime_c,Np);
+      const float* injsrc=InjectionTime_c->cptr();
+      float* injdst=svinjtime.ptr();
+      const typecode* codec=Code_c->cptr();
+      byte* filterp=NULL;
+      if(filterg.ptr()){
+        filterp=(byte*)AuxRho_c->ptr();
+        cudaMemcpy(filterp,filterg.ptr(),sizeof(byte)*Np,cudaMemcpyDeviceToHost);
+      }
+      const bool onlynormal=(PeriActive!=0);
+      const bool usefilter=(filterp!=NULL);
+      unsigned ndel=0;
+      for(unsigned p=0;p<Np;p++){
+        const bool isnormal=(!onlynormal || CODE_IsNormal(codec[p]));
+        const bool selected=(isnormal && (!usefilter || (filterp[p]&1)));
+        if(selected)injdst[p-ndel]=injsrc[p];
+        else ndel++;
+      }
+    }
     Timersg->TmStop(TMG_SuDownData,true);
   }
 
@@ -1105,6 +1137,7 @@ void JSphGpuSingle::SaveData(){
   //-Stores particle data. | Graba datos de particulas.
   JDataArrays arrays;
   AddBasicArrays(arrays,npsave,AuxPos_c->cptr(),Idp_c->cptr(),AuxVel_c->cptr(),AuxRho_c->cptr());
+  if(UseCuringVisco)arrays.AddArray("InjectionTime",npsave,svinjtime.cptr());  //<curing_visco>
   JSph::SaveData(npsave,arrays,1,&vdom,infoplus);
   //-Save VTK file with current boundary normals (for debug).
   if(UseNormals && SvNormals)SaveVtkNormalsGpu(DirVtkOut+"Normals.vtk",Part
