@@ -673,7 +673,7 @@ template<bool periactive> __global__ void KerInOutCreateNewInlet(unsigned newn
   ,const unsigned* inoutpart,unsigned inoutcount,const byte* newizone
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
-  ,unsigned* idp,float4* velrhop,float* injectiontime,float timestep)  //<curing_visco>
+  ,unsigned* idp,float4* velrhop,float* injectiontime,float timestep,unsigned nozzlezonemask)  //<curing_visco>
 {
   const unsigned cp=blockIdx.x*blockDim.x + threadIdx.x; //-Number of particle.
   if(cp<newn){
@@ -692,7 +692,11 @@ template<bool periactive> __global__ void KerInOutCreateNewInlet(unsigned newn
     cusph::KerUpdatePos<periactive>(rposxy,rposz,0,0,0,false,p2,posxy,posz,dcell,code);
     idp[p2]=idnext+cp;
     velrhop[p2]=make_float4(0,0,0,1000);
-    if(injectiontime)injectiontime[p2]=timestep;  //<curing_visco>
+    //<curing_visco> Set injection time: -1 for nozzle zones (set later when velocity applied)
+    if(injectiontime){
+      if((nozzlezonemask>>izone)&1)injectiontime[p2]=-1.f;
+      else injectiontime[p2]=timestep;
+    }
   }
 }
 
@@ -704,12 +708,12 @@ void InOutCreateNewInlet(byte periactive,unsigned newn
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
   ,unsigned* idp,float4* velrhop
-  ,float* injectiontime,float timestep)  //<curing_visco>
+  ,float* injectiontime,float timestep,unsigned nozzlezonemask)  //<curing_visco>
 {
   if(newn){
     dim3 sgrid=GetSimpleGridSize(newn,SPHBSIZE);
-    if(periactive)KerInOutCreateNewInlet<true>  <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
-    else          KerInOutCreateNewInlet<false> <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
+    if(periactive)KerInOutCreateNewInlet<true>  <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep,nozzlezonemask);
+    else          KerInOutCreateNewInlet<false> <<<sgrid,SPHBSIZE>>> (newn,inoutpart,inoutcount,newizone,np,idnext,codenewpart,dirdata,width,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep,nozzlezonemask);
   }
 }
 
@@ -901,7 +905,7 @@ template<bool periactive> __global__ void KerInOutFillCreate(unsigned newn
   ,const byte* ptzone,const float* ptauxdist
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,double2* posxy,double* posz,unsigned* dcell,typecode* code,unsigned* idp
-  ,float4* velrhop,float* injectiontime,float timestep)  //<curing_visco>
+  ,float4* velrhop,float* injectiontime,float timestep,unsigned nozzlezonemask)  //<curing_visco>
 {
   const unsigned cp=blockIdx.x*blockDim.x + threadIdx.x; //-Number of particle.
   if(cp<newn){
@@ -919,7 +923,11 @@ template<bool periactive> __global__ void KerInOutFillCreate(unsigned newn
     cusph::KerUpdatePos<periactive>(rposxy,rposz,0,0,0,false,p,posxy,posz,dcell,code);
     idp[p]=idnext+cp;
     velrhop[p]=make_float4(0,0,0,1000);
-    if(injectiontime)injectiontime[p]=timestep;  //<curing_visco>
+    //<curing_visco> Set injection time: -1 for nozzle zones (set later when velocity applied)
+    if(injectiontime){
+      if((nozzlezonemask>>izone)&1)injectiontime[p]=-1.f;
+      else injectiontime[p]=timestep;
+    }
   }
 }
 
@@ -931,12 +939,12 @@ void InOutFillCreate(byte periactive,unsigned newn,const unsigned* newinoutpart
   ,const float* ptauxdist,unsigned np,unsigned idnext,typecode codenewpart
   ,const float3* dirdata,double2* posxy,double* posz,unsigned* dcell
   ,typecode* code,unsigned* idp,float4* velrhop
-  ,float* injectiontime,float timestep)  //<curing_visco>
+  ,float* injectiontime,float timestep,unsigned nozzlezonemask)  //<curing_visco>
 {
   if(newn){
     dim3 sgrid=GetSimpleGridSize(newn,SPHBSIZE);
-    if(periactive)KerInOutFillCreate<true>  <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
-    else          KerInOutFillCreate<false> <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep);
+    if(periactive)KerInOutFillCreate<true>  <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep,nozzlezonemask);
+    else          KerInOutFillCreate<false> <<<sgrid,SPHBSIZE>>> (newn,newinoutpart,ptposxy,ptposz,ptzone,ptauxdist,np,idnext,codenewpart,dirdata,posxy,posz,dcell,code,idp,velrhop,injectiontime,timestep,nozzlezonemask);
   }
 }
 
@@ -1618,6 +1626,66 @@ void InOutUpdateJetVel(unsigned izone,const tplane3d& plane
     dim3 sgrid=GetSimpleGridSize(np,SPHBSIZE);
     KerInOutUpdateJetVel <<<sgrid,SPHBSIZE>>> (izone,planef,ptplanef,opencenterf
       ,float(radiusfr),float(dp),directionf,inputvel,np,plist,code,posxy,posz,velrhop);
+  }
+}
+
+//------------------------------------------------------------------------------
+/// Updates velocity of inout fluid according to moving nozzle velocity profile.
+/// shape: 0=Circle, 1=Square, 2=Rectangle
+/// Sets injection time when particle first receives velocity (for curing model).
+//------------------------------------------------------------------------------
+__global__ void KerInOutUpdateNozzleVel(unsigned izone,byte nozzleshape
+  ,float3 nozzlepos,float halfsize1,float halfsize2,float nozzlevel,float timestep
+  ,float3 direction,unsigned np,const int* plist,const typecode* code
+  ,const double2* posxy,const double* posz,float4* velrhop,float* injectiontime)
+{
+  const unsigned cp=blockIdx.x*blockDim.x + threadIdx.x;
+  if(cp<np){
+    const unsigned p=plist[cp];
+    if(izone==CODE_GetIzoneFluidInout(code[p])){
+      const double2 psxy=posxy[p];
+      const float dx=fabsf(float(psxy.x)-nozzlepos.x);
+      const float dy=fabsf(float(psxy.y)-nozzlepos.y);
+      bool inside=false;
+      if(nozzleshape==0){        // Circle
+        inside=(dx*dx+dy*dy<=halfsize1*halfsize1);
+      }
+      else if(nozzleshape==1){   // Square
+        inside=(dx<=halfsize1 && dy<=halfsize1);
+      }
+      else{                      // Rectangle
+        inside=(dx<=halfsize1 && dy<=halfsize2);
+      }
+      float4 rvel=velrhop[p];
+      if(inside && nozzlevel>0){
+        rvel.x=direction.x*nozzlevel;
+        rvel.y=direction.y*nozzlevel;
+        rvel.z=direction.z*nozzlevel;
+        //<curing_visco> Set injection time when particle first receives velocity
+        if(injectiontime && injectiontime[p]<0)injectiontime[p]=timestep;
+      }
+      else{
+        rvel.x=0; rvel.y=0; rvel.z=0;
+      }
+      velrhop[p]=rvel;
+    }
+  }
+}
+
+//==============================================================================
+/// Updates velocity of inout fluid according to moving nozzle velocity profile.
+//==============================================================================
+void InOutUpdateNozzleVel(unsigned izone,byte nozzleshape,const tdouble3& nozzlepos
+  ,float halfsize1,float halfsize2,float nozzlevel,float timestep,const tdouble3& direction
+  ,unsigned np,const int* plist,const typecode* code
+  ,const double2* posxy,const double* posz,float4* velrhop,float* injectiontime)
+{
+  if(np){
+    const float3 nposf=Float3(ToTFloat3(nozzlepos));
+    const float3 dirf=Float3(ToTFloat3(direction));
+    dim3 sgrid=GetSimpleGridSize(np,SPHBSIZE);
+    KerInOutUpdateNozzleVel <<<sgrid,SPHBSIZE>>> (izone,nozzleshape,nposf
+      ,halfsize1,halfsize2,nozzlevel,timestep,dirf,np,plist,code,posxy,posz,velrhop,injectiontime);
   }
 }
 

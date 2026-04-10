@@ -86,7 +86,7 @@ void InOutCreateNewInlet(byte periactive,unsigned newn
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,const float* width,double2* posxy,double* posz,unsigned* dcell,typecode* code
   ,unsigned* idp,float4* velrhop
-  ,float* injectiontime,float timestep);  //<curing_visco>
+  ,float* injectiontime,float timestep,unsigned nozzlezonemask);  //<curing_visco>
 
 //-Kernels for inlet/outlet filling (JSphInOut).
 void InOutFillMove(byte periactive,unsigned n,const unsigned* inoutpart
@@ -104,7 +104,7 @@ void InOutFillCreate(byte periactive,unsigned newn,const unsigned* newinoutpart
   ,const double2* ptposxy,const double* ptposz,const byte* ptzone,const float* ptauxdist
   ,unsigned np,unsigned idnext,typecode codenewpart,const float3* dirdata
   ,double2* posxy,double* posz,unsigned* dcell,typecode* code,unsigned* idp,float4* velrhop
-  ,float* injectiontime,float timestep);  //<curing_visco>
+  ,float* injectiontime,float timestep,unsigned nozzlezonemask);  //<curing_visco>
 
 //-Kernels to extrapolate rhop and velocity (JSphInOut).
 void Interaction_InOutExtrap(byte doublemode,bool simulate2d,TpKernel tkernel
@@ -117,6 +117,11 @@ void InOutUpdateJetVel(unsigned izone,const tplane3d& plane,const tdouble3& ptpl
   ,const tdouble3& opencenter,double radiusfr,double dp,const tdouble3& direction
   ,float inputvel,unsigned np,const int* plist,const typecode* code
   ,const double2* posxy,const double* posz,float4* velrhop);
+
+void InOutUpdateNozzleVel(unsigned izone,byte nozzleshape,const tdouble3& nozzlepos
+  ,float halfsize1,float halfsize2,float nozzlevel,float timestep,const tdouble3& direction
+  ,unsigned np,const int* plist,const typecode* code
+  ,const double2* posxy,const double* posz,float4* velrhop,float* injectiontime);
 
 
 //-Kernels to interpolate velocity (JSphInOutGridDataTime).

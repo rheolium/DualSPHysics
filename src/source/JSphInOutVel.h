@@ -87,6 +87,16 @@ protected:
   float InputJetRadius;      ///<Opening radius.
   float InputJetDistance;    ///<Opening distance.
 
+  //-Extra data for moving nozzle velocity (VelProfile==InVelP_Nozzle).
+  JLinearValue* NozzleTrajectory;  ///<Nozzle trajectory (time,x,y,z,v) with linear interpolation.
+  TpInNozzleShape NozzleShape;     ///<Nozzle shape type (circle, square, rectangle).
+  float NozzleSize1;               ///<Primary size: diameter(circle), size(square), width(rectangle).
+  float NozzleSize2;               ///<Secondary size: height(rectangle only), 0 otherwise.
+  float NozzleHalfSize1;           ///<Cached half of Size1 (radius or half-width).
+  float NozzleHalfSize2;           ///<Cached half of Size2 (half-height for rectangle).
+  tdouble3 CurrentNozzlePos;       ///<Current interpolated nozzle position.
+  float CurrentNozzleVel;          ///<Current interpolated nozzle velocity.
+
   JLinearValue* InputTimeVel; ///<Input velocity in time (for VelMode==InVelM_Variable).
   unsigned TimeVelIdx0;
   unsigned TimeVelIdx1;
@@ -141,6 +151,16 @@ public:
   tfloat4 GetCurrentCoefs0()const{ return(CurrentCoefs0); }
   tfloat4 GetCurrentCoefs1()const{ return(CurrentCoefs1); }
 
+  //-Nozzle methods.
+  void LoadNozzleTrajectory(const std::string& file);
+  void UpdateNozzleData(double timestep);
+  tdouble3 GetCurrentNozzlePos()const{ return(CurrentNozzlePos); }
+  float GetCurrentNozzleVel()const{ return(CurrentNozzleVel); }
+  TpInNozzleShape GetNozzleShape()const{ return(NozzleShape); }
+  float GetNozzleHalfSize1()const{ return(NozzleHalfSize1); }
+  float GetNozzleHalfSize2()const{ return(NozzleHalfSize2); }
+  bool UseNozzle()const{ return(VelProfile==InVelP_Nozzle); }
+
   void UpdateVel(double timestep);
 
   void UpdateVelInterpolateCpu(double timestep,unsigned nplist,const int* plist
@@ -153,12 +173,13 @@ public:
 #endif
 
   void UpdateSpecialVelCpu(double timestep,unsigned nplist,const int* plist
-    ,const tdouble3* pos,const typecode* code,const unsigned* idp,tfloat4* velrhop);
+    ,const tdouble3* pos,const typecode* code,const unsigned* idp,tfloat4* velrhop
+    ,float* injectiontime);
 
 #ifdef _WITHGPU
   void UpdateSpecialVelGpu(double timestep,unsigned nplist,const int* plist
     ,const double2* posxyg,const double* poszg,const typecode* codeg
-    ,const unsigned* idpg,float4* velrhopg);
+    ,const unsigned* idpg,float4* velrhopg,float* injectiontimeg);
 #endif
 
   void SaveAwasVelCsv();

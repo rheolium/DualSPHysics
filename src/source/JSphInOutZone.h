@@ -166,7 +166,8 @@ public:
     || VelMode==InVelM_Fixed || VelMode==InVelM_Variable); 
   }
 
-  bool Use_SpecialProfile()const{ return(VelProfile==InVelP_JetCircle); }
+  bool Use_SpecialProfile()const{ return(VelProfile==InVelP_JetCircle || VelProfile==InVelP_Nozzle); }
+  bool Use_NozzleProfile()const{ return(VelProfile==InVelP_Nozzle); }
 
   bool Use_ExtrapolatedData()const{ 
     return(RhopMode==InRhop_Extrapolated || VelMode==InVelM_Extrapolated); 

@@ -215,7 +215,8 @@ public:
     ,tfloat4* velrhop);
 
   void SetSpecialVelCpu(float timestep,unsigned inoutcount,const int* inoutpart
-    ,const tdouble3* pos,const typecode* code,const unsigned* idp,tfloat4* velrhop);
+    ,const tdouble3* pos,const typecode* code,const unsigned* idp,tfloat4* velrhop
+    ,float* injectiontime);
 
   void InterpolateVelCpu(float timestep,unsigned inoutcount,const int* inoutpart
     ,const tdouble3* pos,const typecode* code,const unsigned* idp,tfloat4* velrhop);
@@ -265,7 +266,7 @@ public:
 
   void SetSpecialVelGpu(float timestep,unsigned inoutcount,const int* inoutpartg
     ,const double2* posxyg,const double* poszg,const typecode* codeg
-    ,const unsigned* idpg,float4* velrhopg);
+    ,const unsigned* idpg,float4* velrhopg,float* injectiontimeg);
 
   void InterpolateVelGpu(float timestep,unsigned inoutcount,const int* inoutpartg
     ,const double2* posxyg,const double* poszg,const typecode* codeg
@@ -304,6 +305,7 @@ public:
   bool Use_ZsurfNonUniform()const{ return(UseZsurfNonUniform); }
   bool Use_AnalyticalData()const{ return(UseAnalyticalData); }
   bool Use_SpecialProfile()const{ return(UseSpecialProfile); }
+  unsigned GetNozzleZoneMask()const;
   bool Use_ExtrapolatedData()const{ return(UseExtrapolatedData); }
   bool Use_InterpolatedVel()const{ return(UseInterpolatedVel); }
   bool Use_AwasVel()const;

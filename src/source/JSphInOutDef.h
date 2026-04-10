@@ -64,6 +64,7 @@ typedef enum{
   ,InVelP_Linear=0x01      ///<Imposed velocity profile linear (xxxx xx01).
   ,InVelP_Parabolic=0x02   ///<Imposed velocity profile parabolic (xxxx xx10).
   ,InVelP_JetCircle=0x13   ///<Imposed velocity profile jet circle (0001 0011). Not included in analytical profiles.
+  ,InVelP_Nozzle=0x23      ///<Imposed velocity for moving nozzle (0010 0011). Not included in analytical profiles.
   ,InVelP_MASK=0x03        ///<Mask to obtain value (0000 0011).
 }TpInVelProfile;
 
@@ -101,6 +102,13 @@ inline const char* TpInZsurfModeText(const TpInZsurfMode t){
   }
   return("???");
 }
+
+///Controls nozzle shape for spatial filtering.
+typedef enum{
+   InNozzle_Circle=0     ///<Circular nozzle (radius check).
+  ,InNozzle_Square=1     ///<Square nozzle (half-size check in X and Y).
+  ,InNozzle_Rectangle=2  ///<Rectangular nozzle (half-width X, half-height Y).
+}TpInNozzleShape;
 
 ///Structure with zsurf results.
 typedef struct{

@@ -58,6 +58,7 @@ JSphInOutVel::JSphInOutVel(bool cpu,unsigned idzone,const StCteSph& csp
   ClassName="JSphInOutVel";
 
   InputTimeVel=NULL;
+  NozzleTrajectory=NULL;
   AwasVel=NULL;
   InputVelGrid=NULL;
   InputMeshVel=NULL; //<vs_meeshdat>
@@ -93,6 +94,14 @@ void JSphInOutVel::Reset(){
   CircleRadius=0;
   InputJetRadius=0;
   InputJetDistance=0;
+
+  //-Nozzle parameters.
+  delete NozzleTrajectory; NozzleTrajectory=NULL;
+  NozzleShape=InNozzle_Circle;
+  NozzleSize1=0; NozzleSize2=0;
+  NozzleHalfSize1=0; NozzleHalfSize2=0;
+  CurrentNozzlePos=TDouble3(0);
+  CurrentNozzleVel=0;
 
   delete InputTimeVel; InputTimeVel=NULL;
   TimeVelIdx0=TimeVelIdx1=UINT_MAX; 
@@ -134,8 +143,9 @@ TpInVelMode JSphInOutVel::ReadXml(const JXml* sxml,TiXmlElement* ele
       const byte vel2=(sxml->ExistsElement(xele,"velocity2")? 1: 0);
       const byte vel3=(sxml->ExistsElement(xele,"velocity3")? 1: 0);
       const byte vel4=(sxml->ExistsElement(xele,"jetcircle")? 1: 0);
-      if(vel1+vel2+vel3+vel4>1)sxml->ErrReadElement(xele,"velocity",false,"Several definitions for velocity were found.");
-      if(vel1 || vel1+vel2+vel3+vel4==0){
+      const byte vel5=(sxml->ExistsElement(xele,"nozzle"   )? 1: 0);
+      if(vel1+vel2+vel3+vel4+vel5>1)sxml->ErrReadElement(xele,"velocity",false,"Several definitions for velocity were found.");
+      if(vel1 || vel1+vel2+vel3+vel4+vel5==0){
         VelProfile=InVelP_Uniform;
         sxml->CheckAttributeNames(xele,"velocity","time v comment units_comment");
         InputVel=sxml->ReadElementFloat(xele,"velocity","v");
@@ -165,7 +175,33 @@ TpInVelMode JSphInOutVel::ReadXml(const JXml* sxml,TiXmlElement* ele
         InputJetRadius=sxml->ReadElementFloat(xele,"jetcircle","radius");
         InputJetDistance=sxml->ReadElementFloat(xele,"jetcircle","distance");
       }
-      sxml->CheckElementNames(xele,true,"*velocity *velocity2 *velocity3 *jetcircle *flowvelocity");
+      if(vel5){
+        VelProfile=InVelP_Nozzle;
+        sxml->CheckAttributeNames(xele,"nozzle","file shape diameter size width height comment units_comment");
+        const std::string nozzlefile=dirdatafile+sxml->ReadElementStr(xele,"nozzle","file");
+        //-Parse shape and size parameters.
+        std::string shapestr=fun::StrLower(sxml->ReadElementStr(xele,"nozzle","shape",true,"circle"));
+        if(shapestr=="circle"){
+          NozzleShape=InNozzle_Circle;
+          NozzleSize1=sxml->ReadElementFloat(xele,"nozzle","diameter");
+          NozzleHalfSize1=NozzleSize1/2.0f;
+        }
+        else if(shapestr=="square"){
+          NozzleShape=InNozzle_Square;
+          NozzleSize1=sxml->ReadElementFloat(xele,"nozzle","size");
+          NozzleHalfSize1=NozzleSize1/2.0f;
+        }
+        else if(shapestr=="rectangle"){
+          NozzleShape=InNozzle_Rectangle;
+          NozzleSize1=sxml->ReadElementFloat(xele,"nozzle","width");
+          NozzleSize2=sxml->ReadElementFloat(xele,"nozzle","height");
+          NozzleHalfSize1=NozzleSize1/2.0f;
+          NozzleHalfSize2=NozzleSize2/2.0f;
+        }
+        else Run_Exceptioon(fun::PrintStr("Nozzle shape '%s' is not valid. Use circle, square, or rectangle.",shapestr.c_str()));
+        LoadNozzleTrajectory(nozzlefile);
+      }
+      sxml->CheckElementNames(xele,true,"*velocity *velocity2 *velocity3 *jetcircle *nozzle *flowvelocity");
     }
 //-Variable velocity.
     else if(VelMode==InVelM_Variable){
@@ -316,6 +352,30 @@ void JSphInOutVel::ConfigCircleRadius(double radius){
 }
 
 //==============================================================================
+/// Loads nozzle trajectory from CSV file (time,x,y,z,velocity format).
+//==============================================================================
+void JSphInOutVel::LoadNozzleTrajectory(const std::string& file){
+  NozzleTrajectory=new JLinearValue(4); // 4 values: x, y, z, velocity
+  NozzleTrajectory->LoadFile(file);
+  if(NozzleTrajectory->GetCount()<2)
+    Run_Exceptioon("Nozzle trajectory file must have at least 2 time points.");
+  UpdateNozzleData(0);
+  Log->Printf("  Nozzle trajectory loaded: %s (%u points)",file.c_str(),NozzleTrajectory->GetCount());
+}
+
+//==============================================================================
+/// Updates nozzle position and velocity by interpolating trajectory at given timestep.
+//==============================================================================
+void JSphInOutVel::UpdateNozzleData(double timestep){
+  if(NozzleTrajectory){
+    CurrentNozzlePos.x=NozzleTrajectory->GetValue(timestep,0);
+    CurrentNozzlePos.y=NozzleTrajectory->GetValue(timestep,1);
+    CurrentNozzlePos.z=NozzleTrajectory->GetValue(timestep,2);
+    CurrentNozzleVel=float(NozzleTrajectory->GetValue(timestep,3));
+  }
+}
+
+//==============================================================================
 /// Calculates minimum and maximum velocity according velocity configuration.
 /// Returns -FLT_MAX and FLT_MAX when velocity is unknown.
 //==============================================================================
@@ -332,9 +392,13 @@ void JSphInOutVel::CalculateVelMinMax(float& velmin,float& velmax)const{
         velmin=min(InputVel,InputVel2);
         velmax=max(InputVel,InputVel2);  
       break;
-      case InVelP_Parabolic:    
+      case InVelP_Parabolic:
         velmin=min(InputVel,min(InputVel2,InputVel3));
         velmax=max(InputVel,max(InputVel2,InputVel3));
+      break;
+      case InVelP_Nozzle:
+        velmin=0;  // Outside nozzle or velocity=0.
+        velmax=FLT_MAX;  // Velocity comes from CSV, unknown max.
       break;
       default: Run_Exceptioon("Velocity profile is unknown.");
     }
@@ -447,6 +511,18 @@ void JSphInOutVel::GetConfig(std::vector<std::string>& lines)const{
     }
     if(VelProfile==InVelP_Linear   )lines.push_back(fun::PrintStr("  Velocity profile: Linear %g(z=%g), %g(z=%g)",InputVel,InputVelPosz,InputVel2,InputVelPosz2));
     if(VelProfile==InVelP_Parabolic)lines.push_back(fun::PrintStr("  Velocity profile: Parabolic %g(z=%g), %g(z=%g), %g(z=%g)",InputVel,InputVelPosz,InputVel2,InputVelPosz2,InputVel3,InputVelPosz3));
+    if(VelProfile==InVelP_Nozzle){
+      const char* shapenames[]={"Circle","Square","Rectangle"};
+      lines.push_back(fun::PrintStr("  Velocity profile: Nozzle (%s)",shapenames[NozzleShape]));
+      if(NozzleShape==InNozzle_Circle)
+        lines.push_back(fun::PrintStr("    diameter:%g",NozzleSize1));
+      else if(NozzleShape==InNozzle_Square)
+        lines.push_back(fun::PrintStr("    size:%g",NozzleSize1));
+      else
+        lines.push_back(fun::PrintStr("    width:%g, height:%g",NozzleSize1,NozzleSize2));
+      if(NozzleTrajectory)
+        lines.push_back(fun::PrintStr("    Trajectory points: %u",NozzleTrajectory->GetCount()));
+    }
   }
   else if(VelMode==InVelM_Interpolated && InputMeshVel){ //<vs_meeshdat_ini>
     lines.push_back(fun::PrintStr("  Velocity file: %s",InputMeshVel->GetFileIn().c_str()));
@@ -488,7 +564,7 @@ void JSphInOutVel::ComputeInitialVel(){
       const float c=inv.a31*InputVel+inv.a32*InputVel2+inv.a33*InputVel3;
       CurrentCoefs0=TFloat4(a,b,c,0);
     }
-    else if(VelProfile!=InVelP_JetCircle)
+    else if(VelProfile!=InVelP_JetCircle && VelProfile!=InVelP_Nozzle)
       Run_Exceptioon("Inlet/outlet velocity profile is unknown.");
   }
   UpdateVel(0);
@@ -543,12 +619,13 @@ void JSphInOutVel::UpdateVelVariable(double timestep){
 }
 
 //==============================================================================
-/// Updates velocity according to the timestep. 
+/// Updates velocity according to the timestep.
 //==============================================================================
 void JSphInOutVel::UpdateVel(double timestep){
   if(InputTimeVel)UpdateVelVariable(timestep);
   //else if(VelMode==InVelM_Interpolated && InputVelGrid) Nothing to do.
   //else if(VelMode==InVelM_Interpolated && InputMeshVel) Nothing to do. //<vs_meeshdat>
+  if(VelProfile==InVelP_Nozzle)UpdateNozzleData(timestep);
   CurrentTime=timestep;
 }
 
@@ -614,7 +691,7 @@ void JSphInOutVel::UpdateVelInterpolateGpu(double timestep,unsigned nplist
 //==============================================================================
 void JSphInOutVel::UpdateSpecialVelCpu(double timestep,unsigned nplist
   ,const int* plist,const tdouble3* pos,const typecode* code
-  ,const unsigned* idp,tfloat4* velrhop)
+  ,const unsigned* idp,tfloat4* velrhop,float* injectiontime)
 {
   if(VelProfile==InVelP_JetCircle){
     const tplane3d plane=fgeo::PlanePtVec(PtPlane,Direction);
@@ -647,6 +724,46 @@ void JSphInOutVel::UpdateSpecialVelCpu(double timestep,unsigned nplist
       }
     }
   }
+  if(VelProfile==InVelP_Nozzle){
+    const tdouble3 npos=CurrentNozzlePos;
+    const float nvel=CurrentNozzleVel;
+    const tfloat3 velsp=ToTFloat3(Direction*double(nvel));
+    const float hs1=NozzleHalfSize1;
+    const float hs2=NozzleHalfSize2;
+    const float hs1Sq=hs1*hs1;
+    const float ts=float(timestep);
+    const int n=int(nplist);
+    #ifdef OMP_USE
+      #pragma omp parallel for schedule (static) if(n>OMP_LIMIT_COMPUTELIGHT)
+    #endif
+    for(int cp=0;cp<n;cp++){
+      const unsigned p=plist[cp];
+      if(IdZone==CODE_GetIzoneFluidInout(code[p])){
+        const tdouble3 ps=pos[p];
+        const float dx=float(fabs(ps.x-npos.x));
+        const float dy=float(fabs(ps.y-npos.y));
+        bool inside=false;
+        if(NozzleShape==InNozzle_Circle){
+          inside=(dx*dx+dy*dy<=hs1Sq);
+        }
+        else if(NozzleShape==InNozzle_Square){
+          inside=(dx<=hs1 && dy<=hs1);
+        }
+        else{ // Rectangle
+          inside=(dx<=hs1 && dy<=hs2);
+        }
+        tfloat3 vel=TFloat3(0);
+        if(inside && nvel>0){
+          vel=velsp;
+          //<curing_visco> Set injection time when particle first receives velocity
+          if(injectiontime && injectiontime[p]<0)injectiontime[p]=ts;
+        }
+        velrhop[p].x=vel.x;
+        velrhop[p].y=vel.y;
+        velrhop[p].z=vel.z;
+      }
+    }
+  }
 }
 
 #ifdef _WITHGPU
@@ -655,7 +772,7 @@ void JSphInOutVel::UpdateSpecialVelCpu(double timestep,unsigned nplist
 //==============================================================================
 void JSphInOutVel::UpdateSpecialVelGpu(double timestep,unsigned nplist
   ,const int* plist,const double2* posxyg,const double* poszg
-  ,const typecode* codeg,const unsigned* idpg,float4* velrhopg)
+  ,const typecode* codeg,const unsigned* idpg,float4* velrhopg,float* injectiontimeg)
 {
   if(VelProfile==InVelP_JetCircle){
     const tplane3d plane=fgeo::PlanePtVec(PtPlane,Direction);
@@ -666,6 +783,11 @@ void JSphInOutVel::UpdateSpecialVelGpu(double timestep,unsigned nplist
     //-Updates velocity of particles.
     cusphinout::InOutUpdateJetVel(IdZone,plane,PtPlane,opencenter,radiusfr
       ,dp,Direction,InputVel,nplist,plist,codeg,posxyg,poszg,velrhopg);
+  }
+  if(VelProfile==InVelP_Nozzle){
+    cusphinout::InOutUpdateNozzleVel(IdZone,byte(NozzleShape),CurrentNozzlePos
+      ,NozzleHalfSize1,NozzleHalfSize2,CurrentNozzleVel,float(timestep),Direction
+      ,nplist,plist,codeg,posxyg,poszg,velrhopg,injectiontimeg);
   }
 }
 #endif

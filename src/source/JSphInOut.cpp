@@ -1101,11 +1101,11 @@ void JSphInOut::SetAnalyticalDataGpu(float timestep,unsigned inoutcount
 //==============================================================================
 void JSphInOut::SetSpecialVelCpu(float timestep,unsigned inoutcount
   ,const int* inoutpart,const tdouble3* pos,const typecode* code
-  ,const unsigned* idp,tfloat4* velrhop)
+  ,const unsigned* idp,tfloat4* velrhop,float* injectiontime)
 {
   for(unsigned ci=0;ci<GetCount();ci++)if(List[ci]->Use_SpecialProfile())
     List[ci]->GetInOutVel()->UpdateSpecialVelCpu(timestep
-      ,inoutcount,inoutpart,pos,code,idp,velrhop);
+      ,inoutcount,inoutpart,pos,code,idp,velrhop,injectiontime);
 }
 
 #ifdef _WITHGPU
@@ -1115,11 +1115,11 @@ void JSphInOut::SetSpecialVelCpu(float timestep,unsigned inoutcount
 //==============================================================================
 void JSphInOut::SetSpecialVelGpu(float timestep,unsigned inoutcount
   ,const int* inoutpartg,const double2* posxyg,const double* poszg
-  ,const typecode* codeg,const unsigned* idpg,float4* velrhopg)
+  ,const typecode* codeg,const unsigned* idpg,float4* velrhopg,float* injectiontimeg)
 {
   for(unsigned ci=0;ci<GetCount();ci++)if(List[ci]->Use_SpecialProfile())
     List[ci]->GetInOutVel()->UpdateSpecialVelGpu(timestep
-      ,inoutcount,inoutpartg,posxyg,poszg,codeg,idpg,velrhopg);
+      ,inoutcount,inoutpartg,posxyg,poszg,codeg,idpg,velrhopg,injectiontimeg);
 }
 #endif
 
@@ -1246,7 +1246,13 @@ if(izone>=ListSize)Run_Exceptioon(fun::PrintStr("%d>> Value izone %d is invalid 
     sphcpu->UpdatePos(rpos,0,0,0,false,p2,pos,dcell,code);
     idp[p2]=idnext+cp;
     velrhop[p2]=TFloat4(0,0,0,1000);
-    if(injectiontime)injectiontime[p2]=timestep;  //<curing_visco>
+    //<curing_visco> Set injection time: -1 for nozzle zones (set later when velocity applied)
+    if(injectiontime){
+      if(List[izone]->Use_NozzleProfile())
+        injectiontime[p2]=-1.f;
+      else
+        injectiontime[p2]=timestep;
+    }
   }
   //-Returns number of new inlet particles.
   return(unsigned(newnp));
@@ -1272,9 +1278,10 @@ unsigned JSphInOut::ComputeStepGpu(unsigned inoutcount,int* inoutpartg
   const unsigned newnp=cusphinout::InOutListCreate(Stable,inoutcount,sizenp-1,newizoneg,inoutpartg);
   if(inoutcount+newnp>=sizenp)Run_Exceptioon("Allocated memory is not enough for new particles inlet.");
   //-Creates new inlet particles to replace the particles moved to fluid domain.
+  const unsigned nozzlezonemask=GetNozzleZoneMask();  //<curing_visco>
   cusphinout::InOutCreateNewInlet(PeriActive,newnp,(unsigned*)inoutpartg,inoutcount,newizoneg,np,idnext
     ,CodeNewPart,DirDatag,Widthg,posxyg,poszg,dcellg,codeg,idpg,velrhopg
-    ,injectiontimeg,timestep);  //<curing_visco>
+    ,injectiontimeg,timestep,nozzlezonemask);  //<curing_visco>
   //-Returns number of new inlet particles.
   return(unsigned(newnp));
 }
@@ -1366,7 +1373,13 @@ unsigned JSphInOut::ComputeStepFillingCpu(unsigned inoutcount,int* inoutpart
       sphcpu->UpdatePos(rpos,0,0,0,false,p,pos,dcell,code);
       idp[p]=idnext+newnp;
       velrhop[p]=TFloat4(0,0,0,1000);
-      if(injectiontime)injectiontime[p]=timestep;  //<curing_visco>
+      //<curing_visco> Set injection time: -1 for nozzle zones (set later when velocity applied)
+      if(injectiontime){
+        if(List[izone]->Use_NozzleProfile())
+          injectiontime[p]=-1.f;
+        else
+          injectiontime[p]=timestep;
+      }
     }
     newnp++;
   }
@@ -1404,9 +1417,10 @@ unsigned JSphInOut::ComputeStepFillingGpu(unsigned nstep,double dt
     ,dpmin,dpmin2,dp,PtAuxDistg,sizenp-1,(unsigned*)inoutpartg);
 
   //-Creates new inlet/outlet particles to fill inlet/outlet domain.
+  const unsigned nozzlezonemask=GetNozzleZoneMask();  //<curing_visco>
   cusphinout::InOutFillCreate(PeriActive,newnp,(unsigned*)inoutpartg,PtPosxyg,PtPoszg,PtZoneg,PtAuxDistg
     ,np,idnext,CodeNewPart,DirDatag,posxyg,poszg,dcellg,codeg,idpg,velrhopg
-    ,injectiontimeg,timestep);  //<curing_visco>
+    ,injectiontimeg,timestep,nozzlezonemask);  //<curing_visco>
   return(newnp);
 }
 #endif
@@ -1473,6 +1487,17 @@ bool JSphInOut::Use_AwasVel()const{
   bool ret=false;
   for(unsigned ci=0;ci<GetCount() && !ret;ci++)ret=List[ci]->Use_AwasVel();
   return(ret);
+}
+
+//==============================================================================
+/// Returns a bitmask indicating which zones use the nozzle velocity profile.
+//==============================================================================
+unsigned JSphInOut::GetNozzleZoneMask()const{
+  unsigned mask=0;
+  for(unsigned ci=0;ci<GetCount();ci++){
+    if(List[ci]->Use_NozzleProfile())mask|=(1u<<ci);
+  }
+  return(mask);
 }
 
 //==============================================================================

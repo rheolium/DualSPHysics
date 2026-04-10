@@ -119,6 +119,18 @@ void JSphGpuSingle::InOutInit(double timestepini){
   Posz_g  ->CuCopyFromHostOffset(Np,Posz_c  ,0,newnp);
   Velrho_g->CuCopyFromHostOffset(Np,Velrho_c,0,newnp);
 
+  //<curing_visco> Set injection time for initial inlet particles.
+  if(UseCuringVisco && InjectionTime_c){
+    const unsigned nozzlezonemask=InOut->GetNozzleZoneMask();
+    const typecode* code=Code_c->cptr();
+    float* injtime=InjectionTime_c->ptr();
+    for(unsigned c=0;c<newnp;c++){
+      const byte izone=CODE_GetIzoneFluidInout(code[c]);
+      injtime[c]=((nozzlezonemask>>izone)&1)? -1.f: float(timestepini);
+    }
+    InjectionTime_g->CuCopyFromHostOffset(Np,InjectionTime_c,0,newnp);
+  }
+
   //-Checks position of new particles and calculates cell.
   cusphinout::UpdatePosFluid(PeriActive,newnp,Np,Posxy_g->ptr(),Posz_g->ptr()
     ,Dcell_g->ptr(),Code_g->ptr());
@@ -304,7 +316,8 @@ void JSphGpuSingle::InOutUpdatePartsData(double timestepnew){
     //-Updates velocity of inout particles when it uses an special velocity profile.
     if(InOut->Use_SpecialProfile()){
       InOut->SetSpecialVelGpu(float(timestepnew),inoutcount,inoutpartg.cptr()
-        ,Posxy_g->cptr(),Posz_g->cptr(),Code_g->cptr(),Idp_g->cptr(),Velrho_g->ptr());
+        ,Posxy_g->cptr(),Posz_g->cptr(),Code_g->cptr(),Idp_g->cptr(),Velrho_g->ptr()
+        ,(UseCuringVisco? InjectionTime_g->ptr(): NULL));  //<curing_visco>
     }
   }
 

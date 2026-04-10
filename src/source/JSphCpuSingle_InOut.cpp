@@ -106,6 +106,17 @@ void JSphCpuSingle::InOutInit(double timestepini){
     UpdatePos(ps,0,0,0,false,p,Pos_c->ptr(),Dcell_c->ptr(),Code_c->ptr());
   }
 
+  //<curing_visco> Set injection time for initial inlet particles.
+  if(UseCuringVisco && InjectionTime_c){
+    const unsigned nozzlezonemask=InOut->GetNozzleZoneMask();
+    const typecode* code=Code_c->cptr()+Np;
+    float* injtime=InjectionTime_c->ptr()+Np;
+    for(unsigned c=0;c<newnp;c++){
+      const byte izone=CODE_GetIzoneFluidInout(code[c]);
+      injtime[c]=((nozzlezonemask>>izone)&1)? -1.f: float(timestepini);
+    }
+  }
+
   //-Updates new particle values for Laminar+SPS, mDBC...
   if(SpsTauRho2_c)SpsTauRho2_c->MemsetOffset(Np,0,newnp);
   if(BoundNor_c)BoundNor_c->MemsetOffset(Np,0,newnp);
@@ -280,7 +291,8 @@ void JSphCpuSingle::InOutUpdatePartsData(double timestepnew){
     //-Updates velocity of inout particles when it uses an special velocity profile.
     if(InOut->Use_SpecialProfile()){
       InOut->SetSpecialVelCpu(float(timestepnew),inoutcount,inoutpart.cptr()
-        ,Pos_c->cptr(),Code_c->cptr(),Idp_c->cptr(),Velrho_c->ptr());
+        ,Pos_c->cptr(),Code_c->cptr(),Idp_c->cptr(),Velrho_c->ptr()
+        ,(UseCuringVisco? InjectionTime_c->ptr(): NULL));  //<curing_visco>
     }
   }
 

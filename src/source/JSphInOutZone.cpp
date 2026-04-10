@@ -311,7 +311,7 @@ bool JSphInOutZone::Use_AwasVel()const{
 //==============================================================================
 byte JSphInOutZone::GetConfigZone()const{
   TpInVelProfile velprofile=InOutVel->GetVelProfile();
-  if(velprofile==InVelP_JetCircle)velprofile=InVelP_MASK;
+  if(velprofile==InVelP_JetCircle || velprofile==InVelP_Nozzle)velprofile=InVelP_MASK;
   if((velprofile&InVelP_MASK)!=velprofile)Run_Exceptioon("VelProfile value is invalid to code using mask.");
   if((VelMode   &InVelM_MASK)!=VelMode   )Run_Exceptioon("VelMode value is invalid to code using mask.");
   if((RhopMode  &InRhop_MASK)!=RhopMode  )Run_Exceptioon("RhopMode value is invalid to code using mask.");
