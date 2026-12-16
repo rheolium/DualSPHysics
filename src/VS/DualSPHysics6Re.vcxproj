@@ -185,7 +185,7 @@
       </Defines>
       <UseHostInclude>false</UseHostInclude>
       <AdditionalOptions>-use_fast_math -Xcompiler "/wd 4267 /bigobj" -Wno-deprecated-gpu-targets -DCUB_IGNORE_DEPRECATED_CPP_DIALECT -DTHRUST_IGNORE_DEPRECATED_CPP_DIALECT %(AdditionalOptions)</AdditionalOptions>
-      <CodeGeneration>compute_60,sm_60;compute_70,sm_70;compute_80,sm_80;compute_86,sm_86;compute_120,sm_120</CodeGeneration>
+      <CodeGeneration>compute_60,sm_60;compute_70,sm_70;compute_80,sm_80;compute_86,sm_86</CodeGeneration>
     </CudaCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -296,7 +296,7 @@
     </PostBuildEvent>
     <CudaCompile>
       <Runtime>MT</Runtime>
-      <CodeGeneration>compute_60,sm_60;compute_70,sm_70;compute_80,sm_80;compute_86,sm_86;compute_120,sm_120</CodeGeneration>
+      <CodeGeneration>compute_60,sm_60;compute_70,sm_70;compute_80,sm_80;compute_86,sm_86</CodeGeneration>
     </CudaCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='DebugCPU|x64'">
