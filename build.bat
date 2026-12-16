@@ -47,7 +47,7 @@ exit /b %ERRORLEVEL%
 :build_one
 :: %1 = gpu or cpu, %2 = release or debug
 if /i "%1"=="cpu" (
-    set "SOLUTION=%~dp0src\VS\DualSPHysics5ReCpu_vs2022.sln"
+    set "SOLUTION=%~dp0src\VS\DualSPHysics6ReCpu_vs2022.sln"
     set "PROJECT_NAME=DualSPHysics CPU-only"
     if /i "%2"=="debug" (
         set CONFIG=DebugCPU
@@ -55,7 +55,7 @@ if /i "%1"=="cpu" (
         set CONFIG=ReleaseCPU
     )
 ) else (
-    set "SOLUTION=%~dp0src\VS\DualSPHysics5Re_vs2022.sln"
+    set "SOLUTION=%~dp0src\VS\DualSPHysics6Re_vs2022.sln"
     set "PROJECT_NAME=DualSPHysics GPU"
     if /i "%2"=="debug" (
         set CONFIG=Debug

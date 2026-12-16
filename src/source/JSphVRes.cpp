@@ -1,6 +1,6 @@
 //HEAD_DSPH
 /*
- <DUALSPHYSICS>  Copyright (c) 2025 by Dr Jose M. Dominguez et al. (see http://dual.sphysics.org/index.php/developers/). 
+ <DUALSPHYSICS>  Copyright (c) 2026 by Dr Jose M. Dominguez et al. (see http://dual.sphysics.org/index.php/developers/). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
  School of Mechanical, Aerospace and Civil Engineering, University of Manchester, Manchester, U.K.
@@ -24,6 +24,7 @@
 #include "JLog2.h"
 #include "JAppInfo.h"
 #include "Functions.h"
+#include "FunctionsMath.h"
 #include "FunGeo3d.h"
 #include "JSimpleNeigs.h"
 #include "JTimeControl.h"
@@ -356,14 +357,6 @@ void JSphVRes::Config()
     cudaMemcpy(Trackingg    ,Tracking     ,sizeof(bool)     *ListSize,cudaMemcpyHostToDevice);
     cudaMemcpy(NInig        ,NIni         ,sizeof(unsigned) *ListSize,cudaMemcpyHostToDevice);
     cudaMemcpy(NPointsg     ,NPoints      ,sizeof(unsigned) *ListSize,cudaMemcpyHostToDevice);
-
-    tmatrix4f* matc=  new tmatrix4f[ListSize];
-    for(unsigned ci=0; ci<ListSize; ci++){
-      tmatrix4f mat_new=Matmov[ci].GetMatrix4f();
-      matc[ci]=mat_new;
-    }
-    cudaMemcpy(Matmovg,matc,sizeof(tmatrix4f)*ListSize,cudaMemcpyHostToDevice);
-    delete[] matc;  matc=NULL;
   }
 #endif
   
@@ -386,9 +379,14 @@ void JSphVRes::Config()
   //-Load data for restart.
   if(PartBegin)LoadVResData();
 
-  //-Upload interface points info on the gpu memory.
+  //-Upload motion matrices and interface data after restoring the restart state.
 #ifdef _WITHGPU
   if(!Cpu){
+    tmatrix4f* matc=new tmatrix4f[ListSize];
+    for(unsigned ci=0;ci<ListSize;ci++)matc[ci]=Matmov[ci].GetMatrix4f();
+    cudaMemcpy(Matmovg,matc,sizeof(tmatrix4f)*ListSize,cudaMemcpyHostToDevice);
+    delete[] matc; matc=NULL;
+
     tdouble2* pxy=new tdouble2[PtCount];
     double*   pz =new double[PtCount];
     for(unsigned c=0;c<PtCount;c++){
@@ -499,39 +497,34 @@ void JSphVRes::SaveVResData(int part,double timestep,int nstep){
 }
 
 //========================================================================================
-/// Load interface points arrays for restaring simulation.
+/// Load interface data and restore the geometry at the restart time.
 //=========================================================================================
 void JSphVRes::LoadVResData(){
 
   JDsVResDataLoad edat(Log);
   edat.LoadPartData(PartBeginDir,int(PartBegin));
-  
 
-  unsigned msize=16*ListSize;
-  double* matarray  = new double[msize];
-  tdouble3* pos     = new tdouble3[PtCount];
-  tfloat3*  normals = new tfloat3[PtCount];
-  tfloat3*  velmot  = new tfloat3[PtCount];
-  float*    mass    = new float  [PtCount];
-
-  edat.LoadArray(PtCount,msize,velmot,mass,matarray);
-
-  memcpy(PtPoints   ,pos      ,sizeof(tdouble3) *PtCount);
-  memcpy(PtNormals  ,normals  ,sizeof(tfloat3)  *PtCount);
-  memcpy(PtVelMot   ,normals  ,sizeof(tfloat3)  *PtCount);
-  memcpy(PtMass     ,normals  ,sizeof(float)    *PtCount);
+  const unsigned msize=16*ListSize;
+  std::vector<double> matarray(msize);
+  edat.LoadArray(PtCount,msize,PtVelMot,PtMass,matarray.data());
 
   for(unsigned i=0;i<ListSize;i++){
-    tmatrix4d mat = reinterpret_cast<tmatrix4d*>(matarray)[i]; 
-    Matmov[i]=JMatrix4d(mat);  
+    tmatrix4d mat;
+    memcpy(&mat,matarray.data()+16*i,sizeof(tmatrix4d));
+    Matmov[i]=JMatrix4d(mat);
+    if(Tracking[i]){
+      //-Initial points/normals already include the initial zone transformation.
+      //-Apply M_restart * inverse(M_initial) to recover their current geometry.
+      JMatrix4d matrestore=Matmov[i];
+      const JMatrix4d matiniinv(fmath::InverseMatrix4x4(List[i]->GetMat().GetMatrix4d()));
+      matrestore.Mul(matiniinv);
+      const unsigned pfin=NIni[i]+NPoints[i];
+      for(unsigned p=NIni[i];p<pfin;p++){
+        PtPoints[p]=matrestore.MulPoint(PtPointsIni[p]);
+        PtNormals[p]=ToTFloat3(matrestore.MulNormal(ToTDouble3(PtNormalsIni[p])));
+      }
+    }
   }
-
-
-  delete  []  pos     ;   pos     =NULL;
-  delete  []  normals ;   normals =NULL;
-  delete  []  velmot  ;   velmot  =NULL;
-  delete  []  mass    ;   mass    =NULL;
-  delete  []  matarray;   matarray=NULL;
 }
 
 
@@ -546,15 +539,19 @@ unsigned JSphVRes::CreateListCpu(unsigned npf,unsigned pini,const tdouble3 *pos
     const typecode rcode=code[p];
     if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode)){//-It includes only normal fluid particles (no periodic).
       if(CODE_IsFluidBuffer(rcode)){//-Particles already selected as Buffer.
-        inoutpart[count]=p; count++;
+        const unsigned izone0=unsigned(CODE_GetIzoneFluidBuffer(rcode));
+    	  const unsigned izone=(izone0&CODE_TYPE_FLUID_INOUT015MASK);
+        if(izone ==(nzone)) {
+          inoutpart[count]=p; count++;
+        }
       }
       else{//-Fluid particles no buffer.
         tdouble3 ps=pos[p];
         if(Tracking[nzone]) ps=MovePoint(ps,Matmov[nzone].GetMatrix4d());
         byte zone=255;
-        if(List[nzone]->InZoneBox(ps))zone=byte(0);
+        if(List[nzone]->InZoneBox(ps))zone=byte(nzone);
           if(zone!=255){//-Particulas fluid que pasan a in/out.
-            code[p]=CODE_ToFluidBuffer(rcode,zone)|CODE_TYPE_FLUID_BUFFERNUM; //-Adds 16 to indicate new particle in zone.
+            code[p]=CODE_ToFluidBuffer(rcode,nzone)|CODE_TYPE_FLUID_BUFFERNUM; //-Adds 16 to indicate new particle in zone.
             inoutpart[count]=p; count++;
           }
          // if(List[nzone]->is_Out(pos[p]))code[p]=CODE_SetOutIgnore(rcode);
@@ -574,20 +571,24 @@ unsigned JSphVRes::CreateListCpuInit(unsigned npf,unsigned pini,const tdouble3 *
     const typecode rcode=code[p];
     if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode)){//-It includes only normal fluid particles (no periodic).
       if(CODE_IsFluidBuffer(rcode)){//-Particles already selected as Buffer.
-        inoutpart[count]=p; count++;
+        const unsigned izone0=unsigned(CODE_GetIzoneFluidBuffer(rcode));
+    	  const unsigned izone=(izone0&CODE_TYPE_FLUID_INOUT015MASK);
+        if(izone ==(nzone)) {
+          inoutpart[count]=p; count++;
+        }
       }else{//-Fluid particles no buffer.
         tdouble3 ps=pos[p];
         if(Tracking[nzone]) ps=MovePoint(ps,Matmov[nzone].GetMatrix4d());
         byte zone=255;
-        if(List[nzone]->InZoneBox(ps))zone=byte(0);
+        if(List[nzone]->InZoneBox(ps))zone=byte(nzone);
         if(zone!=255){//-Particulas fluid que pasan a in/out.
-          code[p]=CODE_ToFluidBuffer(rcode,zone)|CODE_TYPE_FLUID_BUFFERNUM; //-Adds 16 to indicate new particle in zone.
+          code[p]=CODE_ToFluidBuffer(rcode,nzone)|CODE_TYPE_FLUID_BUFFERNUM; //-Adds 16 to indicate new particle in zone.
           inoutpart[count]=p; count++;
         }
-        if(List[nzone]->is_Out(ps)){
-          if(!List[nzone]->InZoneBoxMid(ps))code[p]=CODE_TYPE_FLUID_FIXED;
-          else code[p]=CODE_SetOutIgnore(rcode);
-        }
+        // if(List[nzone]->is_Out(ps)){
+        //   if(!List[nzone]->InZoneBoxMid(ps))code[p]=CODE_TYPE_FLUID_FIXED;
+        //   else code[p]=CODE_SetOutIgnore(rcode);
+        // }
       }
     }
   }
@@ -598,8 +599,10 @@ unsigned JSphVRes::CreateListCpuInit(unsigned npf,unsigned pini,const tdouble3 *
 
 void JSphVRes::CheckNormals(TpBoundary tboundary,unsigned np
   ,unsigned pini,const tdouble3 *pos,const unsigned *idp,typecode *code
-  ,const tfloat3* boundnor,unsigned vresid)
+  ,const tfloat3* boundnor,const byte* mixbmodedata,unsigned vresid)
 {
+  if(tboundary==BC_MIX && !mixbmodedata)
+    Run_Exceptioon("MixBC configuration is not available.");
   unsigned nerr=0;
   byte* errpart=new byte[np];
   memset(errpart,0,sizeof(byte)*np);
@@ -611,7 +614,9 @@ void JSphVRes::CheckNormals(TpBoundary tboundary,unsigned np
     for(unsigned zone=0;zone<nzone;zone++){
       if(Tracking[zone]) ps=MovePoint(ps,Matmov[zone].GetMatrix4d());
       if(List[zone]->InZoneBox(ps)){
-        if(tboundary==BC_DBC){
+        const bool dbc=(tboundary==BC_DBC || (tboundary==BC_MIX
+          && BCM_IsDBC(mixbmodedata[CODE_GetTypeAndValue(rcode)])));
+        if(dbc){
           errpart[p]=1; nerr++;
         }else{
           if(boundnor[p]==TFloat3(0)){
@@ -739,7 +744,7 @@ unsigned JSphVRes::ComputeStepCpu(unsigned bufferpartcount,int *bufferpart
 	unsigned newcp=0;
   const unsigned nini=NIni[nzone];
   const unsigned npoints=NPoints[nzone];
-  for(unsigned i=nini;i<npoints;i++){
+  for(unsigned i=nini;i<nini+npoints;i++){
     float mass=PtMass[i];
     if(mass>CSP.massfluid) newcp++;
   }
@@ -754,7 +759,7 @@ void JSphVRes::CreateNewPart(const unsigned idnext,unsigned *dcell,typecode *cod
   unsigned newcp=0;
   const unsigned nini=NIni[nzone];
   const unsigned npoints=NPoints[nzone];
-  for(unsigned i=nini;i<npoints;i++){
+  for(unsigned i=nini;i<nini+npoints;i++){
 	  float mass=PtMass[i];
     if(mass>CSP.massfluid){
       tdouble3 rpos=PtPoints[i];
