@@ -1139,33 +1139,33 @@ void JSphGpuSingle::SaveData(){
       OutputParts->ComputeFilterGpu(Np,Posxy_g->cptr(),Posz_g->cptr()
         ,Code_g->cptr(),bfilter,filterg.ptr());
     }
+    //-Download and filter injection time for curing viscosity output.  //<curing_visco>
+    //-Done before ParticlesDataDown(), which compacts Code_c in place and reuses AuxRho_c.
+    if(UseCuringVisco){
+      InjectionTime_g->CuCopyToHost(InjectionTime_c,Np);
+      actypecode codetmp("codetmp",Arrays_Cpu,true);
+      Code_g->CuCopyToHost(&codetmp,Np);
+      acbyte filtertmp("filtertmp",Arrays_Cpu,usefilter);
+      if(usefilter)filterg.CuCopyToHost(&filtertmp,Np);
+      const float* injsrc=InjectionTime_c->cptr();
+      float* injdst=svinjtime.ptr();
+      const typecode* codec=codetmp.cptr();
+      const byte* filterp=(usefilter? filtertmp.cptr(): NULL);
+      const bool onlynormal=(PeriActive!=0);
+      unsigned ndel=0;
+      for(unsigned p=0;p<Np;p++){
+        const bool isnormal=(!onlynormal || CODE_IsNormal(codec[p]));
+        const bool selected=(isnormal && (!filterp || (filterp[p]&1)));
+        if(selected)injdst[p-ndel]=injsrc[p];
+        else ndel++;
+      }
+    }
     //-Obtain output particles data.
     unsigned npfilterdel=0;
     const unsigned npsel=ParticlesDataDown(Np,0,false,PeriActive!=0
       ,svnor.ptr(),filterg.ptr(),npfilterdel);
     if(npsel+npfilterdel!=npnormal)Run_Exceptioon("The number of particles is invalid.");
     npsave=npsel;
-    //-Download and filter injection time for curing viscosity output.  //<curing_visco>
-    if(UseCuringVisco){
-      InjectionTime_g->CuCopyToHost(InjectionTime_c,Np);
-      const float* injsrc=InjectionTime_c->cptr();
-      float* injdst=svinjtime.ptr();
-      const typecode* codec=Code_c->cptr();
-      byte* filterp=NULL;
-      if(filterg.ptr()){
-        filterp=(byte*)AuxRho_c->ptr();
-        cudaMemcpy(filterp,filterg.ptr(),sizeof(byte)*Np,cudaMemcpyDeviceToHost);
-      }
-      const bool onlynormal=(PeriActive!=0);
-      const bool usefilter=(filterp!=NULL);
-      unsigned ndel=0;
-      for(unsigned p=0;p<Np;p++){
-        const bool isnormal=(!onlynormal || CODE_IsNormal(codec[p]));
-        const bool selected=(isnormal && (!usefilter || (filterp[p]&1)));
-        if(selected)injdst[p-ndel]=injsrc[p];
-        else ndel++;
-      }
-    }
     Timersg->TmStop(TMG_SuDownData,true);
   }
 
