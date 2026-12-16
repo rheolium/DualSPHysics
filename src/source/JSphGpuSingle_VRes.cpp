@@ -98,6 +98,7 @@ void JSphGpuSingle_VRes::VResInit(const JSphCfgRun* cfg,JCaseVRes casemultires,u
    VRes=new JSphVRes(Cpu,CSP,casemultires,id,MapRealPosMin
     ,MapRealPosMax,AppName,DirDataOut,PartBegin,PartBeginDirData);
    VRes->Config();
+   VRes->CheckInOutZones(InOut); //<vres_inout>
 }
 
 //==============================================================================
@@ -121,7 +122,8 @@ StInterParmsbg JSphGpuSingle_VRes::GetVResParms(){
 		    ,DivData,CTE,Map_PosMin,Dcell_g->cptr()
 		    ,Posxy_g->cptr(),Posz_g->cptr(),PosCell_g->cptr()
         ,Velrho_g->cptr(),Idp_g->cptr(),Code_g->cptr()
-		    ,NULL,NULL);
+		    ,NULL,NULL
+        ,(UseCuringVisco? InjectionTime_g->cptr(): NULL)); //<vres_inout>
  return(parms);
 }
 
@@ -170,6 +172,9 @@ void JSphGpuSingle_VRes::BufferExtrapolateData(StInterParmsbg *parms){
 		cusphvres::Interaction_BufferExtrap(buffercountpre,bufferpartg.ptr()
       ,parms[id],Posxy_g->cptr(),Posz_g->cptr(),Velrho_g->ptr(),Code_g->ptr()
       ,VResFastSingle,VResOrder,VResMethod,VResThreshold);
+    //-Injection time of buffer particles from coupled subdomain (curing viscosity). //<vres_inout>
+    if(UseCuringVisco)cusphvres::BufferExtrapInjectionTime(buffercountpre,bufferpartg.ptr()
+      ,parms[id],Posxy_g->cptr(),Posz_g->cptr(),InjectionTime_g->ptr());
 	}
 }
 
@@ -237,6 +242,8 @@ void JSphGpuSingle_VRes::ComputeStepBuffer(double dt,std::vector<JMatrix4d> mat,
       if(FSType_g)      FSType_g    ->CuMemsetOffset(Np,0,newnp);
       if(ShiftVel_g)    ShiftVel_g  ->CuMemsetOffset(Np,0,newnp);
       if(PsiClean_g)PsiClean_g->CuMemsetOffset(Np,0,newnp); //<vs_divclean>
+      //-Age zero until BufferExtrapolateData() sets it from the coupled subdomain. //<vres_inout>
+      if(UseCuringVisco)cusphvres::InitInjectionTime(newnp,Np,float(TimeStep),InjectionTime_g->ptr());
       Np+=newnp; 
       TotalNp+=newnp;
       IdMax=unsigned(TotalNp-1);

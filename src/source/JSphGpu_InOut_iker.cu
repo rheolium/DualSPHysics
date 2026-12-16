@@ -188,7 +188,7 @@ __global__ void KerInOutCreateList(unsigned n,unsigned pini
     const typecode rcode=code[p];
     if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode)){//-It includes only normal fluid particles (no periodic).
       bool select=CODE_IsFluidInout(rcode);//-Particles already selected as InOut.
-      if(!select){//-Particulas no periodicas y no marcadas como in/out.
+      if(!select && !CODE_IsFluidVRes(rcode)){//-VRes buffer particles are ignored. //<vres_inout>//-Particulas no periodicas y no marcadas como in/out.
         const double2 rxy=posxy[p];
         const double rz=posz[p];
         if(rxy.x<=freemin.x || rxy.y<=freemin.y || rz<=freemin.z || rxy.x>=freemax.x || rxy.y>=freemax.y || rz>=freemax.z){

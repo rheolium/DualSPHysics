@@ -43,6 +43,7 @@
 
 class JXml;
 class TiXmlElement;
+class JSphInOut; //<vres_inout>
 class JLog2;
 class JSphInOutZone;
 class JSphCpu;
@@ -248,6 +249,7 @@ public:
   void CheckNormals(TpBoundary tboundary,unsigned np,unsigned pini
     ,const tdouble3* pos,const unsigned *idp,typecode *code
     ,const tfloat3* boundnor,const byte* mixbmodedata,unsigned vresid);
+  void CheckInOutZones(const JSphInOut* inout)const; //<vres_inout>
   unsigned ComputeStepCpu(unsigned bufferpartcount,int *bufferpart
 		,typecode *code,const tdouble3 *pos,unsigned nzone);
   void CreateNewPart(const unsigned idnext,unsigned *dcell,typecode *code

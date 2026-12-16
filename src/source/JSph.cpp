@@ -1473,7 +1473,15 @@ void JSph::LoadCaseConfig(const JSphCfgRun* cfg){
 
   //-Configuration of Inlet/Outlet.
   if(xml.GetNodeSimple(JSphInOut::XmlPath,true)){
+   #ifdef _WITHMR //<vres_inout>
+    InOut=new JSphInOut(Cpu,CSP,cxml,DirCase,VResCount,VResId);
+    //-No inlet/outlet zone belongs to this VRes subdomain.
+    if(VResCount>1 && !InOut->GetZonesXml()){ delete InOut; InOut=NULL; }
+   #else
     InOut=new JSphInOut(Cpu,CSP,cxml,DirCase);
+   #endif
+  }
+  if(InOut){ //<vres_inout>
     NpDynamic=true;
     ReuseIds=InOut->GetReuseIds();
     if(ReuseIds)Run_Exceptioon("Inlet/Outlet with ReuseIds is not a valid option for now...");

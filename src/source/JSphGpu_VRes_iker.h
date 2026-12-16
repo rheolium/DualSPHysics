@@ -29,6 +29,7 @@ typedef struct StrInterParmsbg{
   const float4 *velrho;
   const unsigned *idp;
   const typecode *code;
+  const float *injectiontime; ///<Injection time of particles (NULL when curing viscosity is not used). //<vres_inout>
   //-Other values and objects.
   cudaStream_t stm;
   StKerInfo *kerinfo;
@@ -42,7 +43,8 @@ typedef struct StrInterParmsbg{
     ,const double2 *posxy_,const double *posz_,const float4 *poscell_
     ,const float4 *velrhop_,const unsigned *idp_,const typecode *code_
     ,cudaStream_t stm_
-    ,StKerInfo *kerinfo_)
+    ,StKerInfo *kerinfo_
+    ,const float *injectiontime_=NULL) //<vres_inout>
   {
     //-Configuration options.
     this->simulate2d=simulate2d_;
@@ -54,6 +56,7 @@ typedef struct StrInterParmsbg{
     this->dcell=dcell_;
     this->posxy=posxy_; this->posz=posz_; this->poscell=poscell_;
     this->velrho=velrhop_; this->idp=idp_; this->code=code_;
+    this->injectiontime=injectiontime_; //<vres_inout>
     //-Other values and objects.
     this->stm=stm_;
     this->kerinfo=kerinfo_;
@@ -86,6 +89,10 @@ unsigned BufferCheckNormals(TpBoundary tboundary,bool stable,unsigned n,unsigned
 void Interaction_BufferExtrap(unsigned bufferpartcount,const int *bufferpart
   ,const StInterParmsbg &t,const double2 *posxyb,const double *poszb,float4* velrhop
   ,typecode *code1,bool fastsingle,const TpVresOrder order,TpVresMethod vrmethod,float mrthreshold);
+
+void BufferExtrapInjectionTime(unsigned bufferpartcount,const int *bufferpart //<vres_inout>
+  ,const StInterParmsbg &t,const double2 *posxyb,const double *poszb,float *injectiontime);
+void InitInjectionTime(unsigned n,unsigned pini,float value,float *injectiontime); //<vres_inout>
 
 void Interaction_BufferExtrapFlux(const StInterParmsbg &t,StrDataVresGpu &vres
   ,double dp,double dt,bool fastsingle,const TpVresOrder vrorder,TpVresMethod vrmethod,float mrthreshold);

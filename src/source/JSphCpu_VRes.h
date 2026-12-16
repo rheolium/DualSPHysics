@@ -40,6 +40,7 @@ typedef struct{
   const unsigned *idp;
   const typecode *code;
    StCteSph csp;
+  const float *injectiontime; ///<Injection time (NULL when curing viscosity is not used). //<vres_inout>
 }stinterparmscb;
 
 
@@ -128,6 +129,9 @@ template<TpKernel tker,bool sim2d,TpVresOrder vrorder,TpVresMethod vrmethod>
   void CallCorrectShiftBuff(const unsigned np,const unsigned npb
     ,const StCteSph csp,const unsigned* dcell,const tdouble3* pos,const typecode* code
     ,tfloat4* shiftvel,unsigned* fstype,StrGeomVresCpu& vresdata);
+
+  void BufferExtrapInjectionTime(unsigned bufferpartcount,const int *bufferpart //<vres_inout>
+    ,const stinterparmscb &t,const tdouble3 *posb,float *injectiontime);
 }
 
   #endif

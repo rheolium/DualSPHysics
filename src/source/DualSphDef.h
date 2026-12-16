@@ -214,6 +214,14 @@
   #define CODE_IsFluidFixed(code)    (CODE_GetTypeAndValue(code)>=CODE_TYPE_FLUID_FIXED && CODE_GetTypeAndValue(code)<CODE_TYPE_FLUID_BUFFER)
   #define CODE_ToFluidFixed(code,izone) (code&(~CODE_MASKTYPEVALUE))|(CODE_TYPE_FLUID_FIXED|izone)
   #define CODE_GetIzoneFluidFixed(code) (code&CODE_TYPE_FLUID_BUFFERMASK)
+  //<vres_inout_ini>
+  //-VRes buffer or VRes fixed fluid particle (never captured by inlet/outlet zones).
+  #ifdef CODE_SIZE4
+    #define CODE_IsFluidVRes(code) (false) //-VRes codes are only defined for 2-byte codes.
+  #else
+    #define CODE_IsFluidVRes(code) (CODE_GetTypeAndValue(code)>=CODE_TYPE_FLUID_FIXED && CODE_GetTypeAndValue(code)<CODE_TYPE_FLUID_INOUT)
+  #endif
+  //<vres_inout_end>
 //<vs_vrres_end>
 
 

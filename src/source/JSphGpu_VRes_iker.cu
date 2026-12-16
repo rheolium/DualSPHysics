@@ -55,7 +55,7 @@ __global__ void KerBufferCreateList(unsigned n,unsigned pini,const double3 boxli
     const typecode rcode=code[p];
     if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode)){//-It includes only normal fluid particles (no periodic).
       bool select=CODE_IsFluidBuffer(rcode);//-Particles already selected as InOut.
-      if(!select){//-Particulas no periodicas y no marcadas como in/out.
+      if(!select && !CODE_IsFluidInout(rcode)){//-Inlet/outlet particles are ignored. //<vres_inout>//-Particulas no periodicas y no marcadas como in/out.
         double2 rxy=posxy[p];
         double rz=posz[p];
         if(tracking){
@@ -132,7 +132,7 @@ __global__ void KerBufferCreateListInit(unsigned n,unsigned pini
     const typecode rcode=code[p];
     if(CODE_IsNormal(rcode) ){//-It includes only normal fluid particles (no periodic).
       bool select=CODE_IsFluidBuffer(rcode);//-Particles already selected as InOut.
-      if(!select){//-Particulas no periodicas y no marcadas como in/out.
+      if(!select && !CODE_IsFluidInout(rcode)){//-Inlet/outlet particles are ignored. //<vres_inout>//-Particulas no periodicas y no marcadas como in/out.
         double2 rxy=posxy[p];
         double rz=posz[p];
         if(tracking){
@@ -616,6 +616,79 @@ void Interaction_BufferExtrapT(unsigned bufferpartcount,const int *bufferpart,co
   }
 }
 
+
+//<vres_inout_ini>
+//------------------------------------------------------------------------------
+/// Sets the injection time of buffer particles as the kernel-weighted mean of
+/// the injection time of the fluid particles of the coupled subdomain
+/// (curing viscosity). Buffer particles without neighbours keep their value.
+//------------------------------------------------------------------------------
+template<TpKernel tker> __global__ void KerBufferExtrapInjectionTime(unsigned n
+  ,const int *bufferpart,int scelldiv,int4 nc,int3 cellzero,const int2 *beginendcellfluid
+  ,const double2 *posxy,const double *posz,const typecode *code,const float *injsrc
+  ,const double2 *posxyb,const double *poszb,float *injdst)
+{
+  const unsigned cp=blockIdx.x*blockDim.x+threadIdx.x;
+  if(cp<n){
+    const unsigned p1=bufferpart[cp];
+    const double px=posxyb[p1].x,py=posxyb[p1].y,pz=poszb[p1];
+    int ini1,fin1,ini2,fin2,ini3,fin3;
+    cunsearch::InitCte(px,py,pz,scelldiv,nc,cellzero,ini1,fin1,ini2,fin2,ini3,fin3);
+    float sumw=0,sumv=0;
+    for(int c3=ini3;c3<fin3;c3+=nc.w)for(int c2=ini2;c2<fin2;c2+=nc.x){
+      unsigned pini,pfin=0;  cunsearch::ParticleRange(c2,c3,ini1,fin1,beginendcellfluid,pini,pfin);
+      if(pfin)for(unsigned p2=pini;p2<pfin;p2++){
+        const typecode rcode=code[p2];
+        if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode) && !CODE_IsFluidVRes(rcode) && !CODE_IsFluidInout(rcode)){
+          const double2 p2xy=posxy[p2];
+          const float drx=float(px-p2xy.x),dry=float(py-p2xy.y),drz=float(pz-posz[p2]);
+          const float rr2=drx*drx+dry*dry+drz*drz;
+          if(rr2<=CTE.kernelsize2){
+            const float wab=cufsph::GetKernel_Wab<tker>(rr2);
+            sumw+=wab; sumv+=wab*injsrc[p2];
+          }
+        }
+      }
+    }
+    if(sumw>0)injdst[p1]=sumv/sumw;
+  }
+}
+
+//==============================================================================
+/// Extrapolates injection time to buffer particles from the coupled subdomain.
+/// Constant memory must contain the data of the coupled subdomain (t.cte).
+//==============================================================================
+void BufferExtrapInjectionTime(unsigned bufferpartcount,const int *bufferpart
+  ,const StInterParmsbg &t,const double2 *posxyb,const double *poszb,float *injectiontime)
+{
+  if(!bufferpartcount || !t.injectiontime || !injectiontime)return;
+  const StDivDataGpu &dvd=t.divdatag;
+  const int2* beginendcellfluid=dvd.beginendcell+dvd.cellfluid;
+  const unsigned bsize=128;
+  dim3 sgrid=GetSimpleGridSize(bufferpartcount,bsize);
+  if(t.tkernel==KERNEL_Wendland)KerBufferExtrapInjectionTime<KERNEL_Wendland> <<<sgrid,bsize>>> (bufferpartcount,bufferpart
+    ,dvd.scelldiv,dvd.nc,dvd.cellzero,beginendcellfluid,t.posxy,t.posz,t.code,t.injectiontime,posxyb,poszb,injectiontime);
+  else throw "Kernel unknown at BufferExtrapInjectionTime().";
+}
+
+//------------------------------------------------------------------------------
+/// Sets value of injection time for particles [pini,pini+n).
+//------------------------------------------------------------------------------
+__global__ void KerInitInjectionTime(unsigned n,unsigned pini,float value,float *injectiontime){
+  const unsigned p=blockIdx.x*blockDim.x+threadIdx.x;
+  if(p<n)injectiontime[p+pini]=value;
+}
+
+//==============================================================================
+/// Sets value of injection time for particles [pini,pini+n).
+//==============================================================================
+void InitInjectionTime(unsigned n,unsigned pini,float value,float *injectiontime){
+  if(!n || !injectiontime)return;
+  const unsigned bsize=256;
+  dim3 sgrid=GetSimpleGridSize(n,bsize);
+  KerInitInjectionTime <<<sgrid,bsize>>> (n,pini,value,injectiontime);
+}
+//<vres_inout_end>
 
 //==============================================================================
 /// Perform interaction between buffer particles and fluid particles. Buffer-Fluid

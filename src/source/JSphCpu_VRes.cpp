@@ -1149,3 +1149,44 @@ void CallCorrectShiftBuff(const unsigned np,const unsigned npb
   }
 }
 }
+
+//<vres_inout_ini>
+namespace fvres{
+//==============================================================================
+/// Sets the injection time of buffer particles as the kernel-weighted mean of
+/// the injection time of the fluid particles of the coupled subdomain t
+/// (curing viscosity). Buffer particles without neighbours keep their value.
+//==============================================================================
+void BufferExtrapInjectionTime(unsigned bufferpartcount,const int *bufferpart
+  ,const stinterparmscb &t,const tdouble3 *posb,float *injectiontime)
+{
+  if(!bufferpartcount || !t.injectiontime || !injectiontime)return;
+  //-Only Wendland kernel is valid with VRes (checked in AddWarningVRes()).
+  const int n=int(bufferpartcount);
+  #ifdef OMP_USE
+    #pragma omp parallel for schedule (guided)
+  #endif
+  for(int cp=0;cp<n;cp++){
+    const int p1=bufferpart[cp];
+    const tdouble3 ps=posb[p1];
+    float sumw=0,sumv=0;
+    const StNgSearch ngs=nsearch::Init(ps,false,t.divdata);
+    for(int z=ngs.zini;z<ngs.zfin;z++)for(int y=ngs.yini;y<ngs.yfin;y++){
+      const tuint2 pif=nsearch::ParticleRange(y,z,ngs,t.divdata);
+      for(unsigned p2=pif.x;p2<pif.y;p2++){
+        const typecode rcode=t.code[p2];
+        if(CODE_IsNormal(rcode) && CODE_IsFluid(rcode) && !CODE_IsFluidVRes(rcode) && !CODE_IsFluidInout(rcode)){
+          const float drx=float(ps.x-t.pos[p2].x),dry=float(ps.y-t.pos[p2].y),drz=float(ps.z-t.pos[p2].z);
+          const float rr2=drx*drx+dry*dry+drz*drz;
+          if(rr2<=t.csp.kernelsize2){
+            const float wab=fsph::GetKernel_Wab<KERNEL_Wendland>(t.csp,rr2);
+            sumw+=wab; sumv+=wab*t.injectiontime[p2];
+          }
+        }
+      }
+    }
+    if(sumw>0)injectiontime[p1]=sumv/sumw;
+  }
+}
+}
+//<vres_inout_end>

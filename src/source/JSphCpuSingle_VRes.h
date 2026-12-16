@@ -35,9 +35,10 @@ class JXml;
 ///Collects parameters for particle interaction on CPU.
 inline stinterparmscb StInterparmscb(unsigned np,unsigned npb,unsigned npbok
   ,StDivDataCpu divdata,const unsigned *dcell ,const tdouble3 *pos
-  ,const tfloat4 *velrhop,const unsigned *idp,const typecode *code,StCteSph csp){
+  ,const tfloat4 *velrhop,const unsigned *idp,const typecode *code,StCteSph csp
+  ,const float *injectiontime=NULL){ //<vres_inout>
   stinterparmscb  d={np,npb,npbok,np-npb
-    ,divdata,dcell,pos,velrhop,idp,code,csp};
+    ,divdata,dcell,pos,velrhop,idp,code,csp,injectiontime};
   return(d);
 }
 

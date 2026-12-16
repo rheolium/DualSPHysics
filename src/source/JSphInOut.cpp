@@ -58,8 +58,10 @@ const std::string JSphInOut::XmlPath="case.execution.special.inout"; ///<Path fo
 /// Constructor.
 //==============================================================================
 JSphInOut::JSphInOut(bool cpu,const StCteSph& csp,const JXml* cxml
-  ,std::string dirdatafile):Log(AppInfo.LogPtr()),Cpu(cpu),CSP(csp)
+  ,std::string dirdatafile,unsigned vrescount,unsigned vresid)
+  :Log(AppInfo.LogPtr()),Cpu(cpu),CSP(csp)
   ,XmlFile(cxml->GetFileReading()),DirDataFile(dirdatafile)
+  ,VResCount(vrescount),VResId(vresid),ZonesXml(0)
 {
   ClassName="JSphInOut";
   Planes=NULL;
@@ -164,9 +166,11 @@ void JSphInOut::LoadXmlInit(const JXml* sxml,const std::string& place){
   }
   //-Loads MkFluidList.
   MkFluidList.clear();
+  ZonesXml=0; //<vres_inout>
   TiXmlElement* ele2=ele->FirstChildElement("inoutzone"); 
   while(ele2){
-    if(sxml->CheckElementActive(ele2)){
+    if(sxml->CheckElementActive(ele2) && ZoneInVRes(sxml,ele2)){
+      ZonesXml++; //<vres_inout>
       TiXmlElement* zone=ele2->FirstChildElement("zone2d");
       if(!zone)zone=ele2->FirstChildElement("zone3d");
       if(zone){
@@ -182,6 +186,26 @@ void JSphInOut::LoadXmlInit(const JXml* sxml,const std::string& place){
     ele2=ele2->NextSiblingElement("inoutzone");
   }
 }
+
+//<vres_inout_ini>
+//==============================================================================
+/// Returns true when the <inoutzone> belongs to the current VRes subdomain.
+/// Without VRes all zones are used. With VRes the attribute vresid selects the
+/// subdomain that owns the zone (default 0, the coarsest one), so each zone is
+/// created in exactly one subdomain.
+//==============================================================================
+bool JSphInOut::ZoneInVRes(const JXml* sxml,const TiXmlElement* ele)const{
+  if(VResCount<2)return(true);
+  const bool defined=sxml->ExistsAttribute(ele,"vresid");
+  const int vid=(defined? sxml->GetAttributeInt(ele,"vresid"): 0);
+  if(vid<0 || unsigned(vid)>=VResCount)Run_ExceptioonFile(fun::PrintStr(
+    "Attribute vresid=%d of <inoutzone> is invalid. It must be between 0 and %u.",vid,VResCount-1)
+    ,sxml->ErrGetFileRow(ele));
+  if(!defined && VResId==0)Log->PrintWarning(fun::PrintStr(
+    "<inoutzone> without vresid is assigned to VRes subdomain 0 (%s).",sxml->ErrGetFileRow(ele).c_str()));
+  return(unsigned(vid)==VResId);
+}
+//<vres_inout_end>
 
 //==============================================================================
 /// Loads data of a file in XML format.
@@ -216,7 +240,7 @@ void JSphInOut::ReadXml(const JXml* sxml,TiXmlElement* lis
   if(idmax-CODE_TYPE_FLUID_INOUTNUM!=MaxZones-1)Run_Exceptioon("Maximum number of inlet/outlet zones is invalid.");
   TiXmlElement* ele=lis->FirstChildElement("inoutzone"); 
   while(ele){
-    if(sxml->CheckElementActive(ele)){
+    if(sxml->CheckElementActive(ele) && ZoneInVRes(sxml,ele)){
       const unsigned id=GetCount();
       if(id>idmax)Run_Exceptioon("Maximum number of inlet/outlet zones has been reached.");
       JSphInOutZone* zo=new JSphInOutZone(Cpu,id,CSP,MapRealPosMin,MapRealPosMax
@@ -820,7 +844,7 @@ unsigned JSphInOut::CreateListCpu(unsigned npf,unsigned pini
         if(CODE_IsFluidInout(rcode)){//-Particles already selected as InOut.
           inoutpart[count]=p; count++;
         }
-        else{//-Fluid particles no inout.
+        else if(!CODE_IsFluidVRes(rcode)){//-Fluid particles no inout (VRes buffer particles are ignored). //<vres_inout>
           const tfloat3 ps=ToTFloat3(pos[p]);
           if(!checkfreelimit || ps.x<=FreeLimitMin.x || FreeLimitMax.x<=ps.x || ps.z<=FreeLimitMin.z || FreeLimitMax.z<=ps.z || ps.y<=FreeLimitMin.y || FreeLimitMax.y<=ps.y){
             byte zone=255;

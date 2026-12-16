@@ -147,6 +147,7 @@ private:
   float*   PtAuxDistg;
 #endif
 
+  bool ZoneInVRes(const JXml* sxml,const TiXmlElement* ele)const; //<vres_inout>
   void LoadXmlInit(const JXml* cxml,const std::string& place);
   void LoadFileXml(const std::string& file,const std::string& path
     ,const JDsPartsInit* partsdata,JGaugeSystem* gaugesystem);
@@ -181,8 +182,13 @@ public:
   unsigned RefillingRate; ///<Advanced refilling rate to increase performance (default=10).
 
   std::vector<unsigned> MkFluidList;
+
+  unsigned VResCount;   ///<Number of VRes subdomains (0 without VRes). //<vres_inout>
+  unsigned VResId;      ///<Id of current VRes subdomain.               //<vres_inout>
+  unsigned ZonesXml;    ///<Number of active zones for current VRes subdomain in XML. //<vres_inout>
     
-  JSphInOut(bool cpu,const StCteSph& csp,const JXml* cxml,std::string dirdatafile);
+  JSphInOut(bool cpu,const StCteSph& csp,const JXml* cxml,std::string dirdatafile
+    ,unsigned vrescount=0,unsigned vresid=0);
   ~JSphInOut();
   void Reset();
 
@@ -296,6 +302,7 @@ public:
   void SaveVtkZsurf(unsigned part);
 
   unsigned GetCount()const{ return(unsigned(List.size())); }
+  unsigned GetZonesXml()const{ return(ZonesXml); } //<vres_inout>
   const JSphInOutZone* GetZone(unsigned ci)const{ return(ci<ListSize? List[ci]: NULL); }
 
   unsigned GetNpResizePlus0()const{ return(NpResizePlus0); }

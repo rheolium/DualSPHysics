@@ -35,6 +35,8 @@
 #include "JDataArrays.h"
 #include "JDsVresData.h"
 #include "JBoxDef.h"
+#include "JSphInOut.h"     //<vres_inout>
+#include "JSphInOutZone.h" //<vres_inout>
 #ifdef _WITHGPU
   #include "FunctionsCuda.h"
   #include "JSphGpu_VRes_iker.h"
@@ -545,7 +547,7 @@ unsigned JSphVRes::CreateListCpu(unsigned npf,unsigned pini,const tdouble3 *pos
           inoutpart[count]=p; count++;
         }
       }
-      else{//-Fluid particles no buffer.
+      else if(!CODE_IsFluidInout(rcode)){//-Fluid particles no buffer (inlet/outlet particles are ignored). //<vres_inout>
         tdouble3 ps=pos[p];
         if(Tracking[nzone]) ps=MovePoint(ps,Matmov[nzone].GetMatrix4d());
         byte zone=255;
@@ -576,7 +578,7 @@ unsigned JSphVRes::CreateListCpuInit(unsigned npf,unsigned pini,const tdouble3 *
         if(izone ==(nzone)) {
           inoutpart[count]=p; count++;
         }
-      }else{//-Fluid particles no buffer.
+      }else if(!CODE_IsFluidInout(rcode)){//-Fluid particles no buffer (inlet/outlet particles are ignored). //<vres_inout>
         tdouble3 ps=pos[p];
         if(Tracking[nzone]) ps=MovePoint(ps,Matmov[nzone].GetMatrix4d());
         byte zone=255;
@@ -960,3 +962,40 @@ void JSphVRes::GetRotMatrix(const JBoxDef& boxdef,JMatrix4d& mat,const tdouble3 
   JMatrix4d rotmatj(rotmat);
   mat.MulPre(rotmatj);
 }
+
+//<vres_inout_ini>
+//==============================================================================
+/// Checks that inlet/outlet zones of this subdomain do not overlap any VRes
+/// buffer region. Particles of an overlapping zone would be claimed by both
+/// the inlet/outlet code and the VRes buffer.
+/// - Own buffer of a refined subdomain (Inner): the zone must be inside the inner box.
+/// - Buffer of a child subdomain (!Inner): the zone must be outside the outer box.
+//==============================================================================
+void JSphVRes::CheckInOutZones(const JSphInOut* inout)const{
+  if(!inout)return;
+  const unsigned nio=inout->GetCount();
+  for(unsigned ci=0;ci<nio;ci++){
+    const JSphInOutZone* io=inout->GetZone(ci);
+    const tdouble3 pmin=ToTDouble3(io->GetBoxLimitMin());
+    const tdouble3 pmax=ToTDouble3(io->GetBoxLimitMax());
+    for(unsigned cz=0;cz<unsigned(List.size());cz++){
+      JSphVResZone* zo=List[cz];
+      if(zo->TrackingIsActive()){
+        Log->PrintWarning(fun::PrintStr("VRes subdomain %u: overlap check of inlet/outlet zone %u with the moving or rotated VRes buffer shared with subdomain %u is not performed.",ZoneId,ci,zo->getZone()-1));
+        continue;
+      }
+      bool ok;
+      if(zo->GetInner()){
+        const tdouble3 bmin=zo->GetBoxLimitMinInner(),bmax=zo->GetBoxLimitMaxInner();
+        ok=(bmin.x<=pmin.x && pmax.x<=bmax.x && bmin.y<=pmin.y && pmax.y<=bmax.y && bmin.z<=pmin.z && pmax.z<=bmax.z);
+      }
+      else{
+        const tdouble3 bmin=zo->GetBoxLimitMinOuter(),bmax=zo->GetBoxLimitMaxOuter();
+        ok=(pmax.x<bmin.x || bmax.x<pmin.x || pmax.y<bmin.y || bmax.y<pmin.y || pmax.z<bmin.z || bmax.z<pmin.z);
+      }
+      if(!ok)Run_Exceptioon(fun::PrintStr("Inlet/outlet zone %u (box %s) overlaps the VRes buffer shared with subdomain %u in VRes subdomain %u. Move the zone away from the VRes buffer or assign it to another subdomain with vresid.",ci
+        ,fun::Double3gRangeStr(pmin,pmax).c_str(),zo->getZone()-1,ZoneId));
+    }
+  }
+}
+//<vres_inout_end>

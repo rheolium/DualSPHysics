@@ -389,6 +389,50 @@ For a 4-position dispensing pattern (0.03 to 0.11 in X, -0.02 to 0.06 in Y):
 
 ---
 
+## 4. Inlets with Variable Resolution (VRes)
+
+### Overview
+
+Upstream v6 runs each VRes subdomain as a separate simulation, and GenCase copies the whole `<inout>` block into every subdomain. Without this change every subdomain builds every inlet, so a run fails as soon as an inlet lies outside one of the subdomains.
+
+### XML Configuration
+
+Assign each `<inoutzone>` to the subdomain that owns it with the `vresid` attribute (the `NN` of the `_vresNN.xml` files GenCase writes; 0 is the coarsest subdomain):
+
+```xml
+<inoutzone vresid="0">
+    ...
+</inoutzone>
+```
+
+Without `vresid`, a zone goes to subdomain 0 and the run prints a warning. Without VRes the attribute is ignored.
+
+### Rules
+
+- An inlet/outlet zone must not overlap a VRes buffer. In a coarse subdomain it must lie outside the outer buffer box of every refined zone; in a refined subdomain it must lie inside that subdomain's inner box. The run stops at startup if a zone breaks this rule. The check is skipped, with a warning, for moving or rotated VRes zones.
+- Inlet/outlet code never captures VRes buffer particles, and VRes never captures inlet/outlet particles.
+- With curing viscosity, buffer particles take `InjectionTime` from the coupled subdomain as a kernel-weighted mean of its fluid particles, so particle age carries across resolutions. New buffer particles start at age 0 until that value is set, within the same step.
+
+### Known Issues
+
+- Upstream v6.0 CPU VRes runs can crash (segmentation fault) a few milliseconds into the run, with or without inlets; this happens with an unmodified upstream build too. Use the GPU executable for VRes.
+- Walls inside a VRes buffer need mDBC (`Boundary=MDBC`, normals required). With DBC the run stops with "Boundary particles in the buffer region are not allowed".
+- Wall particles can sit fully inside or fully outside the refined box; inside, fluid interacts with them at the fine resolution.
+- GenCase writes its own `<simulationdomain>` inside `<parameters>` of each `_vresNN.xml`. A `<simulationdomain>` placed outside `<parameters>` in the `_Def.xml` is not used.
+
+### Source Files Modified
+
+| File | Changes |
+|------|---------|
+| `src/source/JSphInOut.h/.cpp`, `JSph.cpp` | `vresid` filtering of zones (`ZoneInVRes`); no inlet/outlet object in subdomains without zones |
+| `src/source/DualSphDef.h` | `CODE_IsFluidVRes` macro |
+| `src/source/JSphInOut.cpp`, `JSphGpu_InOut_iker.cu` | Inlet/outlet capture skips VRes particles |
+| `src/source/JSphVRes.h/.cpp`, `JSphGpu_VRes_iker.cu` | VRes capture skips inlet/outlet particles; startup overlap check (`CheckInOutZones`) |
+| `src/source/JSphGpu_VRes_iker.h/.cu`, `JSphGpuSingle_VRes.cpp` | GPU `InjectionTime` extrapolation and initial value for new buffer particles |
+| `src/source/JSphCpu_VRes.h/.cpp`, `JSphCpuSingle_VRes.h/.cpp` | CPU `InjectionTime` extrapolation and initial value for new buffer particles |
+
+---
+
 ## Combining Features
 
 The nozzle, curing viscosity, and inlet zone generator are designed to work together for realistic dispensing simulations:
