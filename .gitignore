@@ -58,3 +58,10 @@ bin/linux/DualSPHysics*_linux64
 examples/main/02-BatteryPotting/
 examples/main/03-hydraulicStructures/
 .claude/
+
+
+#ignore of these files
+*.bi4
+*.vtk
+*.stl
+/projects/*
